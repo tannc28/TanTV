@@ -2,6 +2,10 @@
 var TPPlayer = (function () {
     'use strict';
 
+    var PREPARE_TIMEOUT_MS = 15000;
+    var BUFFER_FOR_PLAY_SEC = 1;
+    var BUFFER_FOR_RESUME_SEC = 2;
+
     var active = false;
     var mode = 'vod'; // 'vod' | 'live'
     var useAV = false;
@@ -18,6 +22,14 @@ var TPPlayer = (function () {
     // Live TV state
     var liveChannels = [];
     var liveIdx = 0;
+
+    // Diagnostics & lifecycle state
+    var lastError = null;
+    var startupMs = 0;
+    var attemptStartTs = 0;
+    var currentStreamUrl = '';
+    var prepareWatchdog = null;
+    var liveReconnectTimer = null;
 
     var aspectFull = true;
     var hudVisible = true;
@@ -45,6 +57,39 @@ var TPPlayer = (function () {
         }
     }
 
+    function addClass(el, cls) {
+        if (!el || !cls) return;
+        var cur = el.className || '';
+        var re = new RegExp('(^|\\s)' + cls + '(\\s|$)');
+        if (!re.test(cur)) {
+            el.className = cur ? (cur + ' ' + cls) : cls;
+        }
+    }
+
+    function removeClass(el, cls) {
+        if (!el || !cls) return;
+        var cur = el.className || '';
+        if (!cur) return;
+        var re = new RegExp('(^|\\s)' + cls + '(?=\\s|$)', 'g');
+        el.className = cur.replace(re, ' ').replace(/\s+/g, ' ').trim();
+    }
+
+    function setPlayingSurfaceClasses(isPlaying, isHtml5) {
+        if (isPlaying) {
+            addClass(document.documentElement, 'playing-video');
+            addClass(document.body, 'playing-video');
+            if (isHtml5) {
+                addClass(document.body, 'playing-html5');
+            } else {
+                removeClass(document.body, 'playing-html5');
+            }
+        } else {
+            removeClass(document.documentElement, 'playing-video');
+            removeClass(document.body, 'playing-video');
+            removeClass(document.body, 'playing-html5');
+        }
+    }
+
     function esc(s) {
         return String(s || '')
             .replace(/&/g, '&amp;')
@@ -63,11 +108,37 @@ var TPPlayer = (function () {
         return h > 0 ? (h + ':' + pad(m) + ':' + pad(s)) : (pad(m) + ':' + pad(s));
     }
 
+    function translateError(raw) {
+        var s = String(raw || '');
+        var up = s.toUpperCase();
+        if (up.indexOf('TIMEOUT') !== -1) return 'Quá thời gian chờ kết nối luồng (15s)';
+        if (up.indexOf('CONNECTION_FAILED') !== -1 || up.indexOf('NETWORK') !== -1) return 'Không kết nối được máy chủ phát';
+        if (up.indexOf('NOT_SUPPORTED_FILE') !== -1 || up.indexOf('NOT_SUPPORTED_FORMAT') !== -1) return 'Định dạng luồng video không được TV hỗ trợ';
+        if (up.indexOf('INVALID_URI') !== -1 || up.indexOf('EMPTY_URL') !== -1) return 'Đường dẫn luồng phát không hợp lệ';
+        if (up.indexOf('INVALID_STATE') !== -1) return 'Trình phát TV gặp lỗi trạng thái';
+        if (up.indexOf('HTML5') !== -1) return 'Trình duyệt không hỗ trợ trực tiếp định dạng HLS';
+        return s ? ('Lỗi luồng phát (' + s + ')') : 'Không thể kết nối luồng phát';
+    }
+
     function setSpinner(show, text) {
         var el = document.getElementById('player-spinner');
         var tx = document.getElementById('player-spinner-text');
         if (text && tx) tx.textContent = text;
         if (el) el.className = show ? '' : 'hidden';
+    }
+
+    function clearPrepareWatchdog() {
+        if (prepareWatchdog) {
+            clearTimeout(prepareWatchdog);
+            prepareWatchdog = null;
+        }
+    }
+
+    function clearLiveReconnect() {
+        if (liveReconnectTimer) {
+            clearTimeout(liveReconnectTimer);
+            liveReconnectTimer = null;
+        }
     }
 
     function renderLangBadge(serverName) {
@@ -223,11 +294,22 @@ var TPPlayer = (function () {
     }
 
     function stopCurrentEngine() {
+        clearPrepareWatchdog();
+        clearLiveReconnect();
         if (useAV) {
-            try { webapis.avplay.stop(); } catch (e) {}
-            try { webapis.avplay.close(); } catch (e2) {}
+            var st = '';
+            try { st = webapis.avplay.getState(); } catch (e0) {}
+            if (st && st !== 'NONE' && st !== 'IDLE') {
+                try { webapis.avplay.stop(); } catch (e1) {}
+            }
+            if (st !== 'NONE') {
+                try { webapis.avplay.close(); } catch (e2) {}
+            }
         } else if (html5El) {
             try {
+                html5El.onloadedmetadata = null;
+                html5El.ontimeupdate = null;
+                html5El.onerror = null;
                 html5El.pause();
                 html5El.removeAttribute('src');
                 html5El.load();
@@ -250,30 +332,60 @@ var TPPlayer = (function () {
         stopCurrentEngine();
         durationMs = 0;
         currentMs = resumeMs || 0;
+        startupMs = 0;
+        lastError = null;
+        currentStreamUrl = url || '';
+        attemptStartTs = Date.now();
         updateProgressUI();
 
+        if (!url) {
+            lastError = 'EMPTY_URL';
+            if (onFail) onFail('EMPTY_URL');
+            return;
+        }
+
+        var failed = false;
+        function failOnce(rawErr) {
+            if (failed || myToken !== playToken || !active) return;
+            failed = true;
+            clearPrepareWatchdog();
+            lastError = String(rawErr || 'UNKNOWN');
+            stopCurrentEngine();
+            if (onFail) onFail(lastError);
+        }
+
+        // 15s watchdog so hanging prepareAsync / dead host triggers immediate failover
+        prepareWatchdog = setTimeout(function () {
+            failOnce('TIMEOUT_15S');
+        }, PREPARE_TIMEOUT_MS);
+
         if (useAV) {
+            setPlayingSurfaceClasses(true, false);
             try {
                 webapis.avplay.open(url);
                 applyDisplayMode();
-                try { webapis.avplay.setBufferingParam('PLAYER_BUFFER_FOR_PLAY', 'PLAYER_BUFFER_SIZE_IN_SECOND', mode === 'live' ? 2 : 3); } catch (e0) {}
-                try { webapis.avplay.setBufferingParam('PLAYER_BUFFER_FOR_RESUME', 'PLAYER_BUFFER_SIZE_IN_SECOND', 4); } catch (e1) {}
+                try {
+                    webapis.avplay.setBufferingParam('PLAYER_BUFFER_FOR_PLAY', 'PLAYER_BUFFER_SIZE_IN_SECOND', BUFFER_FOR_PLAY_SEC);
+                } catch (e0) {}
+                try {
+                    webapis.avplay.setBufferingParam('PLAYER_BUFFER_FOR_RESUME', 'PLAYER_BUFFER_SIZE_IN_SECOND', BUFFER_FOR_RESUME_SEC);
+                } catch (e1) {}
 
                 webapis.avplay.setListener({
                     onbufferingstart: function () {
-                        if (myToken !== playToken) return;
+                        if (myToken !== playToken || !active) return;
                         setSpinner(true, mode === 'live' ? 'Đang kết nối tín hiệu kênh...' : 'Đang đệm dữ liệu...');
                     },
                     onbufferingprogress: function (pct) {
-                        if (myToken !== playToken) return;
+                        if (myToken !== playToken || !active) return;
                         setSpinner(true, (mode === 'live' ? 'Đang tải kênh ' : 'Đang tải phim ') + pct + '%...');
                     },
                     onbufferingcomplete: function () {
-                        if (myToken !== playToken) return;
+                        if (myToken !== playToken || !active) return;
                         setSpinner(false);
                     },
                     oncurrentplaytime: function (ms) {
-                        if (myToken !== playToken) return;
+                        if (myToken !== playToken || !active) return;
                         currentMs = ms || 0;
                         if (mode === 'vod') {
                             if (durationMs <= 0) {
@@ -286,10 +398,14 @@ var TPPlayer = (function () {
                         }
                     },
                     onstreamcompleted: function () {
-                        if (myToken !== playToken) return;
+                        if (myToken !== playToken || !active) return;
                         if (mode === 'live') {
-                            // Reconnect live stream automatically if segment stream ended
-                            playLiveChannel(liveIdx);
+                            clearLiveReconnect();
+                            liveReconnectTimer = setTimeout(function () {
+                                if (myToken === playToken && active && mode === 'live') {
+                                    playLiveChannel(liveIdx);
+                                }
+                            }, 700);
                             return;
                         }
                         persistProgress();
@@ -302,14 +418,14 @@ var TPPlayer = (function () {
                         }
                     },
                     onerror: function (err) {
-                        if (myToken !== playToken) return;
-                        if (onFail) onFail(String(err));
+                        failOnce(err);
                     },
                     onevent: function () {}
                 });
 
                 webapis.avplay.prepareAsync(function () {
-                    if (myToken !== playToken || !active) return;
+                    if (failed || myToken !== playToken || !active) return;
+                    clearPrepareWatchdog();
                     applyDisplayMode();
                     if (mode === 'vod') {
                         try { durationMs = webapis.avplay.getDuration() || 0; } catch (e) {}
@@ -320,46 +436,89 @@ var TPPlayer = (function () {
                     try {
                         webapis.avplay.play();
                         playing = true;
+                        startupMs = Date.now() - attemptStartTs;
                         setSpinner(false);
                         buildHudControls();
                         showHud(true);
                     } catch (e3) {
-                        if (onFail) onFail(e3.message);
+                        failOnce(e3.message || 'PLAY_ERROR');
                     }
                 }, function (err) {
-                    if (myToken !== playToken) return;
-                    if (onFail) onFail(String(err));
+                    failOnce(err || 'PREPARE_FAILED');
                 });
             } catch (e) {
-                if (onFail) onFail(e.message);
+                failOnce(e.message || 'AVPLAY_EXCEPTION');
             }
         } else {
             // HTML5 fallback (for Mac/browser preview)
             html5El = document.getElementById('html5-player');
-            document.body.className = 'playing-video playing-html5';
-            html5El.src = url;
+            setPlayingSurfaceClasses(true, true);
             html5El.onloadedmetadata = function () {
-                if (myToken !== playToken) return;
+                if (failed || myToken !== playToken || !active) return;
+                clearPrepareWatchdog();
                 if (mode === 'vod') {
                     durationMs = Math.floor((html5El.duration || 0) * 1000);
                     if (resumeMs > 5000) html5El.currentTime = resumeMs / 1000;
                 }
-                html5El.play();
+                try { html5El.play(); } catch (ePlay) {}
                 playing = true;
+                startupMs = Date.now() - attemptStartTs;
                 setSpinner(false);
                 buildHudControls();
                 showHud(true);
             };
             html5El.ontimeupdate = function () {
-                if (myToken !== playToken) return;
+                if (myToken !== playToken || !active) return;
                 currentMs = Math.floor((html5El.currentTime || 0) * 1000);
                 updateProgressUI();
             };
             html5El.onerror = function () {
-                if (myToken !== playToken) return;
-                if (onFail) onFail('HTML5 video error');
+                failOnce('HTML5_VIDEO_ERROR');
             };
+            html5El.src = url;
         }
+    }
+
+    function findMatchingEpisodeIndex(srv, targetEp, fallbackIdx) {
+        if (!srv || !srv.episodes || !srv.episodes.length) return -1;
+        var eps = srv.episodes;
+        var i;
+        if (targetEp && targetEp.slug) {
+            for (i = 0; i < eps.length; i++) {
+                if (eps[i] && eps[i].slug === targetEp.slug) return i;
+            }
+        }
+        if (targetEp && targetEp.name) {
+            for (i = 0; i < eps.length; i++) {
+                if (eps[i] && eps[i].name === targetEp.name) return i;
+            }
+        }
+        return Math.min(Math.max(0, fallbackIdx || 0), eps.length - 1);
+    }
+
+    function buildEpisodeCandidates(startSrvIdx, startEpIdx) {
+        var candidates = [];
+        var seenUrls = {};
+        var primarySrv = servers[startSrvIdx];
+        if (!primarySrv || !primarySrv.episodes || !primarySrv.episodes[startEpIdx]) return candidates;
+        var primaryEp = primarySrv.episodes[startEpIdx];
+
+        function pushCandidate(si, ei) {
+            var s = servers[si];
+            if (!s || !s.episodes || !s.episodes[ei]) return;
+            var e = s.episodes[ei];
+            if (!e || !e.url || seenUrls[e.url]) return;
+            seenUrls[e.url] = true;
+            candidates.push({ sIdx: si, eIdx: ei, srvName: s.name, ep: e, url: e.url });
+        }
+
+        pushCandidate(startSrvIdx, startEpIdx);
+        for (var offset = 1; offset < servers.length; offset++) {
+            var altIdx = (startSrvIdx + offset) % servers.length;
+            var altEpIdx = findMatchingEpisodeIndex(servers[altIdx], primaryEp, startEpIdx);
+            if (altEpIdx >= 0) pushCandidate(altIdx, altEpIdx);
+        }
+        return candidates;
     }
 
     function playEpisode(sIdx, eIdx, resumeMs) {
@@ -381,35 +540,109 @@ var TPPlayer = (function () {
         playToken++;
         var myToken = playToken;
 
-        startStreamUrl(ep.url, resumeMs || 0, myToken, function (errMsg) {
-            if (servers.length > 1) {
-                var altIdx = (serverIdx + 1) % servers.length;
-                var altEp = servers[altIdx].episodes[Math.min(epIdx, servers[altIdx].episodes.length - 1)];
-                if (altEp && altEp.url !== ep.url) {
-                    if (window.TPToast) TPToast('Nguồn chính lỗi, tự chuyển sang ' + servers[altIdx].name + '...');
-                    serverIdx = altIdx;
-                    renderLangBadge(servers[altIdx].name);
-                    startStreamUrl(altEp.url, resumeMs || 0, myToken, function () {
-                        setSpinner(false);
-                        if (window.TPToast) TPToast('Không phát được luồng phim này (' + errMsg + ')');
-                    });
-                    return;
+        var candidates = buildEpisodeCandidates(serverIdx, epIdx);
+        var seenUrls = {};
+        for (var c = 0; c < candidates.length; c++) {
+            seenUrls[candidates[c].url] = true;
+        }
+        var triedFreshRefresh = false;
+        var lastErr = '';
+
+        function tryCandidate(idx, targetResumeMs) {
+            if (myToken !== playToken || !active) return;
+
+            if (idx < candidates.length) {
+                var cand = candidates[idx];
+                serverIdx = cand.sIdx;
+                epIdx = cand.eIdx;
+                var curSrv = servers[serverIdx];
+                document.getElementById('hud-ep-info').textContent = cand.ep.name +
+                    (curSrv && curSrv.episodes.length > 1 ? (' (' + (epIdx + 1) + '/' + curSrv.episodes.length + ')') : '');
+                renderLangBadge(cand.srvName);
+                buildHudControls();
+
+                if (idx > 0) {
+                    setSpinner(true, 'Đang chuyển nguồn dự phòng: ' + cand.srvName + '...');
+                    if (window.TPToast) TPToast('Nguồn trước lỗi, đang thử ' + cand.srvName + '...');
                 }
+
+                startStreamUrl(cand.url, targetResumeMs, myToken, function (errMsg) {
+                    if (myToken !== playToken || !active) return;
+                    lastErr = errMsg;
+                    var nextResume = (currentMs > 5000) ? currentMs : targetResumeMs;
+                    tryCandidate(idx + 1, nextResume);
+                });
+                return;
             }
-            TPApi.fetchNguonCFallback(currentMovie.name, ep.slug, function (fallbackUrl) {
-                if (myToken !== playToken) return;
-                if (fallbackUrl) {
-                    if (window.TPToast) TPToast('Đang chuyển sang nguồn dự phòng NguonC...');
-                    startStreamUrl(fallbackUrl, resumeMs || 0, myToken, function () {
-                        setSpinner(false);
-                        if (window.TPToast) TPToast('Lỗi phát phim: ' + errMsg);
-                    });
-                } else {
-                    setSpinner(false);
-                    if (window.TPToast) TPToast('Lỗi phát phim: ' + errMsg);
-                }
-            });
-        });
+
+            // All cached server links failed: refresh fresh detail once in case stream URLs rotated
+            if (!triedFreshRefresh && currentMovie && currentMovie.slug && TPApi.fetchFreshDetail) {
+                triedFreshRefresh = true;
+                setSpinner(true, 'Đang làm mới liên kết phát từ máy chủ...');
+                TPApi.fetchFreshDetail(currentMovie.slug, function (err, fresh) {
+                    if (myToken !== playToken || !active) return;
+                    if (!err && fresh && fresh.servers && fresh.servers.length > 0) {
+                        servers = fresh.servers;
+                        var added = false;
+                        for (var si = 0; si < servers.length; si++) {
+                            var matchIdx = findMatchingEpisodeIndex(servers[si], ep, epIdx);
+                            if (matchIdx >= 0) {
+                                var fEp = servers[si].episodes[matchIdx];
+                                if (fEp && fEp.url && !seenUrls[fEp.url]) {
+                                    seenUrls[fEp.url] = true;
+                                    candidates.push({
+                                        sIdx: si,
+                                        eIdx: matchIdx,
+                                        srvName: servers[si].name,
+                                        ep: fEp,
+                                        url: fEp.url
+                                    });
+                                    added = true;
+                                }
+                            }
+                        }
+                        if (added) {
+                            tryCandidate(idx, targetResumeMs);
+                            return;
+                        }
+                    }
+                    showPlaybackFailure();
+                });
+                return;
+            }
+
+            showPlaybackFailure();
+        }
+
+        function showPlaybackFailure() {
+            if (myToken !== playToken || !active) return;
+            setSpinner(false);
+            buildHudControls();
+            showHud(false);
+            if (window.TPToast) {
+                TPToast('Không phát được phim: ' + translateError(lastErr) + ' · Bấm BACK hoặc thử nguồn khác');
+            }
+        }
+
+        tryCandidate(0, resumeMs || 0);
+    }
+
+    function buildLiveCandidateUrls(ch) {
+        var urls = [];
+        var seen = {};
+        function push(u) {
+            if (u && typeof u === 'string' && !seen[u]) {
+                seen[u] = true;
+                urls.push(u);
+            }
+        }
+        if (ch) {
+            push(ch.url);
+            if (Array.isArray(ch.altUrls)) {
+                for (var i = 0; i < ch.altUrls.length; i++) push(ch.altUrls[i]);
+            }
+        }
+        return urls;
     }
 
     function playLiveChannel(idx) {
@@ -429,12 +662,30 @@ var TPPlayer = (function () {
         playToken++;
         var myToken = playToken;
 
-        startStreamUrl(ch.url, 0, myToken, function () {
-            if (myToken !== playToken) return;
-            setSpinner(false);
-            showHud(false);
-            if (window.TPToast) TPToast('Kênh ' + ch.name + ' tạm gián đoạn — bấm CH+ để đổi kênh');
-        });
+        var urls = buildLiveCandidateUrls(ch);
+        var lastErr = '';
+
+        function tryLiveUrl(uIdx) {
+            if (myToken !== playToken || !active) return;
+            if (uIdx >= urls.length) {
+                setSpinner(false);
+                showHud(false);
+                if (window.TPToast) {
+                    TPToast('Kênh ' + ch.name + ' tạm gián đoạn (' + translateError(lastErr) + ') — bấm CH+ để đổi kênh');
+                }
+                return;
+            }
+            if (uIdx > 0) {
+                setSpinner(true, 'Đang thử nguồn dự phòng cho ' + ch.name + '...');
+            }
+            startStreamUrl(urls[uIdx], 0, myToken, function (errMsg) {
+                if (myToken !== playToken || !active) return;
+                lastErr = errMsg;
+                tryLiveUrl(uIdx + 1);
+            });
+        }
+
+        tryLiveUrl(0);
     }
 
     function open(movie, srvList, sIdx, eIdx, resumeMs, onClose) {
@@ -449,7 +700,7 @@ var TPPlayer = (function () {
         hudFocusIdx = 0;
 
         updateModeChrome();
-        document.body.className = 'playing-video';
+        setPlayingSurfaceClasses(true, !useAV);
         document.getElementById('player-overlay').className = 'overlay';
         document.getElementById('player-drawer').className = 'hidden';
 
@@ -475,7 +726,7 @@ var TPPlayer = (function () {
         clearInterval(saveTimer);
         clearNextEpCard();
         updateModeChrome();
-        document.body.className = 'playing-video';
+        setPlayingSurfaceClasses(true, !useAV);
         document.getElementById('player-overlay').className = 'overlay';
         document.getElementById('player-drawer').className = 'hidden';
 
@@ -492,7 +743,7 @@ var TPPlayer = (function () {
         stopCurrentEngine();
         active = false;
         drawerOpen = false;
-        document.body.className = '';
+        setPlayingSurfaceClasses(false, false);
         document.getElementById('player-overlay').className = 'overlay hidden';
         if (onCloseCallback) onCloseCallback();
     }
@@ -537,7 +788,9 @@ var TPPlayer = (function () {
         if (mode !== 'vod' || servers.length <= 1) return;
         var nextSrvIdx = (serverIdx + 1) % servers.length;
         var savedMs = currentMs;
-        var targetEpIdx = Math.min(epIdx, servers[nextSrvIdx].episodes.length - 1);
+        var curEp = servers[serverIdx] && servers[serverIdx].episodes[epIdx];
+        var targetEpIdx = findMatchingEpisodeIndex(servers[nextSrvIdx], curEp, epIdx);
+        if (targetEpIdx < 0) targetEpIdx = 0;
         if (window.TPToast) TPToast('Chuyển sang ' + servers[nextSrvIdx].name + '...');
         playEpisode(nextSrvIdx, targetEpIdx, savedMs);
     }
@@ -641,7 +894,9 @@ var TPPlayer = (function () {
             else if (code === 40 && eps.length > 0) { drawerZone = 'episodes'; renderDrawer(); }
             else if (code === 13) {
                 var saved = currentMs;
-                var newEp = Math.min(epIdx, servers[drawerServerFocus].episodes.length - 1);
+                var curEp = servers[serverIdx] && servers[serverIdx].episodes[epIdx];
+                var newEp = findMatchingEpisodeIndex(servers[drawerServerFocus], curEp, epIdx);
+                if (newEp < 0) newEp = 0;
                 closeDrawer();
                 playEpisode(drawerServerFocus, newEp, saved);
             }
@@ -775,6 +1030,9 @@ var TPPlayer = (function () {
                 avState: useAV ? (function () { try { return webapis.avplay.getState(); } catch (e) { return 'ERR'; } })() : 'HTML5',
                 currentMs: currentMs,
                 durationMs: durationMs,
+                startupMs: startupMs,
+                lastError: lastError,
+                streamUrl: currentStreamUrl,
                 movie: currentMovie ? currentMovie.name : null,
                 server: servers[serverIdx] ? servers[serverIdx].name : null,
                 channel: (mode === 'live' && liveChannels[liveIdx]) ? liveChannels[liveIdx].name : null

@@ -15,18 +15,25 @@
 
     <!-- Splash Loader -->
     <div id="splash">
-        <div class="splash-logo">TANTV</div>
-        <div class="splash-sub">PHIM VIỆT · VIETSUB · THUYẾT MINH · LỒNG TIẾNG · TRUYỀN HÌNH</div>
+        <div class="splash-glow"></div>
+        <div class="splash-logo-wrap">
+            <div class="splash-mark">T</div>
+            <div class="splash-logo">TANTV</div>
+        </div>
+        <div class="splash-sub">PHIM CHIẾU RẠP · VIETSUB · THUYẾT MINH · LỒNG TIẾNG · TRUYỀN HÌNH</div>
         <div class="splash-bar"><div class="splash-bar-fill"></div></div>
     </div>
 
     <!-- Main App Shell -->
     <div id="app" class="hidden">
-        <!-- Left Netflix-style Collapsible Sidebar -->
+        <!-- Left Flagship Collapsible Sidebar -->
         <aside id="sidebar">
             <div class="brand-box">
                 <div class="brand-mark">T</div>
-                <div class="brand-name">TANTV</div>
+                <div class="brand-text-wrap">
+                    <div class="brand-name">TANTV</div>
+                    <div class="brand-sub">CINEMA &amp; TV</div>
+                </div>
             </div>
             <div id="nav-list"></div>
             <div class="sidebar-footer">
@@ -36,10 +43,15 @@
 
         <!-- Content Viewport -->
         <main id="main-stage">
-            <!-- VIEW 1: HOME (Netflix Hero + Horizontal Rows) -->
+            <!-- VIEW 1: HOME (Cinematic Hero + Horizontal Rows) -->
             <section id="view-home" class="view active">
                 <div id="hero">
-                    <div id="hero-bg"></div>
+                    <div id="hero-bg">
+                        <div class="hero-ambient"></div>
+                        <div id="hero-bg-a" class="hero-bg-layer"></div>
+                        <div id="hero-bg-b" class="hero-bg-layer"></div>
+                    </div>
+                    <div class="hero-vignette-top"></div>
                     <div class="hero-vignette-left"></div>
                     <div class="hero-vignette-bottom"></div>
                     <div class="hero-content">
@@ -60,7 +72,7 @@
                 </div>
             </section>
 
-            <!-- VIEW 2: BROWSE / FILTER GRID (Phim Lẻ, Phim Bộ, Thuyết Minh, Hoạt Hình) -->
+            <!-- VIEW 2: BROWSE / FILTER GRID -->
             <section id="view-browse" class="view">
                 <div class="page-header">
                     <h2 id="browse-title">Phim Lẻ</h2>
@@ -80,11 +92,13 @@
                 <div class="search-layout">
                     <div class="search-left">
                         <div class="search-input-box">
-                            <span class="search-icon">🔍</span>
+                            <span class="search-icon">
+                                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><line x1="20" y1="20" x2="16.2" y2="16.2"></line></svg>
+                            </span>
                             <span id="search-query-text" class="placeholder">Nhập tên phim cần tìm...</span>
                         </div>
                         <div id="search-keyboard"></div>
-                        <div class="search-suggestions-label">Tìm nhanh:</div>
+                        <div class="search-suggestions-label">Tìm nhanh</div>
                         <div id="search-quick-chips"></div>
                     </div>
                     <div class="search-right">
@@ -96,10 +110,10 @@
                 </div>
             </section>
 
-            <!-- VIEW 4: MY LIST & HISTORY -->
+            <!-- VIEW 4: MY LIST, HISTORY & SETTINGS -->
             <section id="view-mylist" class="view">
                 <div class="page-header">
-                    <h2>Danh Sách Của Tôi</h2>
+                    <h2>Của Tôi &amp; Cài Đặt</h2>
                     <div id="mylist-taste-summary" class="page-subtitle"></div>
                 </div>
                 <div id="mylist-tabs" class="filter-bar"></div>
@@ -111,7 +125,10 @@
             <!-- VIEW 5: LIVE TV (TRUYỀN HÌNH VIỆT NAM) -->
             <section id="view-livetv" class="view">
                 <div class="page-header">
-                    <h2>Truyền Hình Trực Tuyến</h2>
+                    <div class="page-title-live">
+                        <span class="live-pulse-dot"></span>
+                        <h2>Truyền Hình Trực Tuyến</h2>
+                    </div>
                     <div id="livetv-subtitle" class="page-subtitle">Đang tải danh sách kênh Việt Nam...</div>
                 </div>
                 <div id="livetv-groups" class="filter-bar"></div>
@@ -124,12 +141,17 @@
 
     <!-- VIEW 6: MOVIE DETAIL OVERLAY -->
     <div id="detail-overlay" class="overlay hidden">
+        <div class="detail-ambient"></div>
         <div id="detail-bg"></div>
         <div class="detail-vignette"></div>
         <div class="detail-scroll-viewport">
             <div id="detail-inner">
                 <div class="detail-top">
                     <div class="detail-poster-wrap">
+                        <div id="detail-poster-placeholder" class="detail-poster-placeholder">
+                            <div class="detail-ph-mark">TANTV</div>
+                            <div id="detail-ph-title" class="detail-ph-title"></div>
+                        </div>
                         <img id="detail-poster" alt="">
                     </div>
                     <div class="detail-info">
@@ -171,7 +193,7 @@
         </div>
     </div>
 
-    <!-- VIEW 6: FULLSCREEN PLAYER HUD -->
+    <!-- VIEW 7: FULLSCREEN PLAYER HUD -->
     <div id="player-overlay" class="overlay hidden">
         <div id="player-spinner" class="hidden">
             <div class="spinner-ring"></div>
@@ -185,7 +207,7 @@
             <div id="next-ep-countdown" class="next-ep-count">Tự phát sau 8s · Bấm OK để xem ngay</div>
         </div>
 
-        <!-- In-Player Episode / Server Quick Drawer -->
+        <!-- In-Player Episode / Server / Channel Quick Drawer -->
         <div id="player-drawer" class="hidden">
             <div class="drawer-header">
                 <span id="drawer-title">Chọn tập / Ngôn ngữ</span>
@@ -220,7 +242,7 @@
                 <div id="hud-hints" class="hud-hints">
                     <span>◀ ▶ Tua 15 giây</span>
                     <span>OK Tạm dừng / Phát</span>
-                    <span>▼ Điều khiển & Đổi Thuyết Minh / Tập</span>
+                    <span>▼ Điều khiển &amp; Đổi Thuyết Minh / Tập</span>
                     <span>BACK Thoát</span>
                 </div>
             </div>
@@ -230,6 +252,7 @@
     <!-- Exit Confirmation Modal -->
     <div id="exit-modal" class="overlay hidden">
         <div class="modal-card">
+            <div class="modal-brand">TANTV</div>
             <div class="modal-title">Thoát TanTV?</div>
             <div class="modal-sub">Bạn có muốn đóng ứng dụng TanTV không?</div>
             <div id="exit-actions" class="modal-actions"></div>

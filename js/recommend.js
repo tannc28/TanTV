@@ -50,6 +50,23 @@ var TPRecommend = (function () {
         return m || 1;
     }
 
+    function hasVnCountry(movie) {
+        if (!movie || !Array.isArray(movie.country)) return false;
+        for (var i = 0; i < movie.country.length; i++) {
+            if (movie.country[i] && movie.country[i].slug === 'viet-nam') return true;
+        }
+        return false;
+    }
+
+    function normalizedPopularity(movie) {
+        if (!movie) return 0;
+        if (TPApi.popularityScore) {
+            var p = TPApi.popularityScore(movie);
+            return Math.min(1, Math.max(0, (p + 5) / 60));
+        }
+        return Math.min(1, Math.max(0, (TPApi.bayesianScore(movie) - 5.0) / 3.5));
+    }
+
     function describeTaste() {
         var taste = TPStorage.getTaste();
         if (taste.totalSignals === 0) {
@@ -69,17 +86,23 @@ var TPRecommend = (function () {
         return 'Gu của bạn · ' + parts.join('  •  ');
     }
 
-    // Score a candidate movie against user's learned taste + Bayesian TMDB quality
+    // Score a candidate movie against user's learned taste + real popularity & Bayesian quality
     function scoreCandidate(movie, taste, maxCat, maxCtr, maxLang, maxType) {
+        var curYear = new Date().getFullYear();
         var qualityNorm = Math.min(1, Math.max(0, (TPApi.bayesianScore(movie) - 5.0) / 3.5));
+        var popNorm = normalizedPopularity(movie);
+        var votes = TPApi.getTmdbVotes ? TPApi.getTmdbVotes(movie) : 0;
+        var isVnCinema = hasVnCountry(movie) && !!movie.chieurap;
+        var obscurePenalty = (votes < 15 && !movie.trendingRank && !isVnCinema) ? -0.28 : 0;
 
         if (!taste || taste.totalSignals === 0) {
-            // Cold-start smart scoring: favor high TMDB score + dubbed/subtitled + recent year
+            // Cold-start smart scoring: favor real popular hits + dubbed Vietnamese + theatrical + recent year
             var flags = TPApi.parseLangFlags(movie.lang);
             var dubBonus = (flags.hasTM || flags.hasLT) ? 0.14 : 0;
-            var yearBonus = (Number(movie.year) >= 2024) ? 0.12 : 0;
-            var raw = Math.min(0.98, qualityNorm * 0.72 + dubBonus + yearBonus);
-            return { score: raw, matchPct: Math.round(78 + raw * 20) };
+            var yearBonus = (Number(movie.year) >= curYear - 1) ? 0.08 : 0;
+            var crBonus = movie.chieurap ? 0.08 : 0;
+            var raw = Math.min(0.98, Math.max(0.05, (popNorm * 0.48) + (qualityNorm * 0.30) + dubBonus + yearBonus + crBonus + obscurePenalty));
+            return { score: raw, matchPct: Math.min(98, Math.max(76, Math.round(74 + raw * 24))) };
         }
 
         // Category affinity
@@ -117,8 +140,8 @@ var TPRecommend = (function () {
         var typeScore = (movie.type && taste.types[movie.type]) ? (taste.types[movie.type] / maxType) : 0;
 
         var tasteScore = catScore * 0.45 + ctrScore * 0.25 + langScore * 0.20 + typeScore * 0.10;
-        var combined = tasteScore * 0.68 + qualityNorm * 0.32;
-        var pct = Math.min(99, Math.max(72, Math.round(70 + combined * 29)));
+        var combined = Math.max(0.05, (tasteScore * 0.58) + (popNorm * 0.24) + (qualityNorm * 0.18) + (obscurePenalty * 0.5));
+        var pct = Math.min(99, Math.max(72, Math.round(70 + Math.min(1, combined) * 29)));
         return { score: combined, matchPct: pct };
     }
 
@@ -182,14 +205,26 @@ var TPRecommend = (function () {
         var catSlug = (movie.category && movie.category[0] && movie.category[0].slug) ? movie.category[0].slug : '';
         var ctrSlug = (movie.country && movie.country[0] && movie.country[0].slug) ? movie.country[0].slug : '';
         var endpoint = catSlug ? ('/v1/api/the-loai/' + encodeURIComponent(catSlug)) :
-                       (ctrSlug ? ('/v1/api/quoc-gia/' + encodeURIComponent(ctrSlug)) : '/danh-sach/phim-moi-cap-nhat-v3');
-        var params = { page: 1, limit: 20 };
+                       (ctrSlug ? ('/v1/api/quoc-gia/' + encodeURIComponent(ctrSlug)) : '/v1/api/danh-sach/phim-chieu-rap');
+        var params = { page: 1, limit: 24 };
         if (catSlug && ctrSlug) params.country = ctrSlug;
 
         TPApi.fetchList(endpoint, params, function (err, items) {
             if (err || !items || !items.length) return cb([]);
-            var filtered = items.filter(function (x) { return x.slug !== movie.slug; });
-            filtered.sort(function (a, b) { return TPApi.bayesianScore(b) - TPApi.bayesianScore(a); });
+            var seen = {};
+            var filtered = [];
+            for (var i = 0; i < items.length; i++) {
+                var x = items[i];
+                if (x && x.slug && x.slug !== movie.slug && !seen[x.slug]) {
+                    seen[x.slug] = true;
+                    filtered.push(x);
+                }
+            }
+            filtered.sort(function (a, b) {
+                var sa = normalizedPopularity(a) * 0.65 + (TPApi.bayesianScore(a) / 10) * 0.35;
+                var sb = normalizedPopularity(b) * 0.65 + (TPApi.bayesianScore(b) / 10) * 0.35;
+                return sb - sa;
+            });
             cb(filtered.slice(0, 10));
         });
     }

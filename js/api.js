@@ -1,19 +1,70 @@
-/* TanTV API Client — Direct KKPhim (phimapi.com) + NguonC Fallback — Pure ES5 */
+/* TanTV API Client — Direct KKPhim (phimapi.com) + TMDB Trending + Photon CDN — Pure ES5 */
 var TPApi = (function () {
     'use strict';
 
     var BASE = 'https://phimapi.com';
     var IMG_CDN = 'https://phimimg.com/';
     var NGUONC_BASE = 'https://phim.nguonc.com/api';
-    var CACHE_TTL = 5 * 60 * 1000;
-    var cache = {};
+    var TMDB_TRENDING_URL = 'https://94c8cb9f702d-tmdb-addon.baby-beamup.club/catalog/movie/tmdb.trending.json';
+    var TMDB_TOP_URL = 'https://94c8cb9f702d-tmdb-addon.baby-beamup.club/catalog/movie/tmdb.top.json';
+    var CINEMETA_TOP_URL = 'https://cinemeta-catalogs.strem.io/top/catalog/movie/top.json';
 
-    function imgUrl(raw) {
+    var CACHE_TTL = 5 * 60 * 1000;
+    var DETAIL_CACHE_TTL = 10 * 60 * 1000;
+    var DETAIL_CACHE_MAX = 40;
+    var HOME_CACHE_KEY = 'tantv.home_cache.v2';
+    var HOME_FRESH_TTL = 10 * 60 * 1000;
+    var HOME_BG_REFRESH_AFTER = 5 * 60 * 1000;
+    var HOME_STALE_MAX = 24 * 60 * 60 * 1000;
+
+    var cache = {};
+    var detailCache = {};
+    var detailOrder = [];
+    var inflightDetails = {};
+    var activePrefetches = 0;
+    var MAX_CONCURRENT_PREFETCH = 2;
+
+    function rawImgUrl(raw) {
         if (!raw) return '';
         var s = String(raw);
         if (s.indexOf('http://') === 0 || s.indexOf('https://') === 0) return s;
         if (s.charAt(0) === '/') s = s.slice(1);
         return IMG_CDN + s;
+    }
+
+    function hashString(str) {
+        var h = 5381;
+        for (var i = 0; i < str.length; i++) {
+            h = ((h << 5) + h) + str.charCodeAt(i);
+            h = h & 0x7fffffff;
+        }
+        return h;
+    }
+
+    function photonUrl(raw, width, quality) {
+        var full = rawImgUrl(raw);
+        if (!full) return '';
+        if (full.indexOf('.wp.com/') !== -1 || full.indexOf('image.tmdb.org/') !== -1) {
+            return full;
+        }
+        var noProto = full.replace(/^https?:\/\//, '');
+        if (!noProto) return full;
+        var shard = hashString(noProto) % 4;
+        var w = width || 260;
+        var q = quality || 75;
+        return 'https://i' + shard + '.wp.com/' + noProto + '?w=' + w + '&quality=' + q;
+    }
+
+    function fastPosterUrl(raw) {
+        return photonUrl(raw, 260, 75);
+    }
+
+    function fastBackdropUrl(raw) {
+        return photonUrl(raw, 960, 75);
+    }
+
+    function imgUrl(raw) {
+        return rawImgUrl(raw);
     }
 
     function parseLangFlags(langStr) {
@@ -41,24 +92,75 @@ var TPApi = (function () {
         return isNaN(c) ? 0 : c;
     }
 
+    function getTmdbId(item) {
+        if (!item || !item.tmdb || !item.tmdb.id) return '';
+        return String(item.tmdb.id);
+    }
+
+    function getImdbId(item) {
+        if (!item || !item.imdb || !item.imdb.id) return '';
+        return String(item.imdb.id);
+    }
+
+    function hasCountrySlug(item, slug) {
+        if (!item || !Array.isArray(item.country)) return false;
+        for (var i = 0; i < item.country.length; i++) {
+            if (item.country[i] && item.country[i].slug === slug) return true;
+        }
+        return false;
+    }
+
     // Bayesian weighted score (prevents 1-vote 10/10 noise from beating real top movies)
     function bayesianScore(item) {
         var R = getTmdbScore(item);
         var v = getTmdbVotes(item);
         if (R <= 0 || v <= 0) return 5.5;
-        var m = 25;
+        var m = 30;
         var C = 6.5;
         return ((v / (v + m)) * R) + ((m / (v + m)) * C);
     }
 
+    // Real-world popularity score combining TMDB trending rank, vote volume, rating, recency, and VN cinema
+    function popularityScore(item) {
+        if (!item) return 0;
+        var curYear = new Date().getFullYear();
+        var v = getTmdbVotes(item);
+        var r = getTmdbScore(item);
+        var tr = Number(item.trendingRank) || 0;
+        var yr = parseInt(item.year, 10) || 0;
+        var isVN = hasCountrySlug(item, 'viet-nam');
+        var cr = !!item.chieurap;
+
+        var base = (v > 0 && r > 0) ? ((Math.log(v + 1) / Math.LN10) * r) : 0;
+        var trendBoost = tr > 0 ? Math.max(10, 30 - (tr * 0.85)) : 0;
+        var recency = 0;
+        if (yr >= curYear) recency = 8;
+        else if (yr === curYear - 1) recency = 4;
+        else if (yr > 0 && yr < curYear - 4) recency = -6;
+
+        var crBoost = cr ? 6 : 0;
+        var vnCinemaBoost = (isVN && cr && yr >= curYear - 1) ? 21 : 0;
+        var lowVotePenalty = (v < 20 && !tr && !(isVN && cr)) ? -20 : 0;
+        var posterBonus = item.poster_url ? 0 : -15;
+
+        return base + trendBoost + recency + crBoost + vnCinemaBoost + lowVotePenalty + posterBonus;
+    }
+
     function normalizeItem(it) {
         if (!it) return null;
-        return {
+        var rawPoster = rawImgUrl(it.poster_fallback || it.poster_url || it.thumb_url);
+        var rawThumb = rawImgUrl(it.thumb_fallback || it.thumb_url || it.poster_url);
+        var posterFast = fastPosterUrl(rawPoster);
+        var thumbFast = fastBackdropUrl(rawThumb);
+
+        var out = {
             slug: it.slug || '',
             name: it.name || '',
             origin_name: it.origin_name || '',
-            poster_url: imgUrl(it.poster_url || it.thumb_url),
-            thumb_url: imgUrl(it.thumb_url || it.poster_url),
+            poster_url: posterFast || rawPoster,
+            poster_fallback: rawPoster,
+            thumb_url: thumbFast || rawThumb,
+            thumb_fallback: rawThumb,
             year: it.year || '',
             lang: it.lang || 'Vietsub',
             quality: it.quality || 'HD',
@@ -67,37 +169,62 @@ var TPApi = (function () {
             chieurap: !!it.chieurap,
             episode_current: it.episode_current || '',
             tmdb: it.tmdb || null,
+            imdb: it.imdb || null,
             category: Array.isArray(it.category) ? it.category : [],
             country: Array.isArray(it.country) ? it.country : []
         };
+        if (it.trendingRank) out.trendingRank = it.trendingRank;
+        if (it.trendingTag) out.trendingTag = it.trendingTag;
+        return out;
     }
 
-    function xhrJson(url, cb, skipCache) {
+    function xhrJson(url, cb, opts) {
+        var skipCache = false;
+        var timeoutMs = 10000;
+        if (typeof opts === 'boolean') {
+            skipCache = opts;
+        } else if (opts && typeof opts === 'object') {
+            skipCache = !!opts.skipCache;
+            if (opts.timeout) timeoutMs = opts.timeout;
+        }
+
         var now = Date.now();
         if (!skipCache && cache[url] && (now - cache[url].ts < CACHE_TTL)) {
             setTimeout(function () { cb(null, cache[url].data); }, 0);
             return;
         }
+
+        var settled = false;
+        function finish(err, data) {
+            if (settled) return;
+            settled = true;
+            cb(err, data);
+        }
+
         var xhr = new XMLHttpRequest();
         xhr.open('GET', url, true);
-        xhr.timeout = 12000;
+        xhr.timeout = timeoutMs;
         xhr.onreadystatechange = function () {
             if (xhr.readyState !== 4) return;
             if (xhr.status >= 200 && xhr.status < 300) {
                 try {
                     var data = JSON.parse(xhr.responseText);
                     cache[url] = { ts: Date.now(), data: data };
-                    cb(null, data);
+                    finish(null, data);
                 } catch (e) {
-                    cb(new Error('JSON parse error'));
+                    finish(new Error('JSON parse error'), null);
                 }
             } else {
-                cb(new Error('HTTP ' + xhr.status));
+                finish(new Error('HTTP ' + xhr.status), null);
             }
         };
-        xhr.onerror = function () { cb(new Error('Network error')); };
-        xhr.ontimeout = function () { cb(new Error('Request timeout')); };
-        xhr.send();
+        xhr.onerror = function () { finish(new Error('Network error'), null); };
+        xhr.ontimeout = function () { finish(new Error('Request timeout'), null); };
+        try {
+            xhr.send();
+        } catch (sendErr) {
+            finish(sendErr, null);
+        }
     }
 
     function extractItems(data) {
@@ -112,7 +239,7 @@ var TPApi = (function () {
         return out;
     }
 
-    function fetchList(endpoint, params, cb) {
+    function fetchList(endpoint, params, cb, opts) {
         var qs = [];
         for (var k in params) {
             if (params.hasOwnProperty(k) && params[k] !== '' && params[k] !== null && params[k] !== undefined) {
@@ -123,47 +250,127 @@ var TPApi = (function () {
         xhrJson(url, function (err, data) {
             if (err) return cb(err, []);
             cb(null, extractItems(data));
-        });
+        }, opts);
     }
 
-    function fetchDetail(slug, cb) {
-        var url = BASE + '/phim/' + encodeURIComponent(slug);
-        xhrJson(url, function (err, data) {
-            if (err || !data || !data.movie) return cb(err || new Error('Không tìm thấy phim'), null);
-            var m = data.movie;
-            var movie = normalizeItem(m);
-            movie.content = String(m.content || '').replace(/<[^>]+>/g, '').trim();
-            movie.actor = Array.isArray(m.actor) ? m.actor : [];
-            movie.director = Array.isArray(m.director) ? m.director : [];
-            movie.episode_total = m.episode_total || '';
-            movie.status = m.status || '';
+    function isValidStreamUrl(u) {
+        if (!u || typeof u !== 'string') return false;
+        return u.indexOf('http://') === 0 || u.indexOf('https://') === 0;
+    }
 
-            var servers = [];
-            var rawEps = Array.isArray(data.episodes) ? data.episodes : [];
-            for (var i = 0; i < rawEps.length; i++) {
-                var srv = rawEps[i];
-                var eps = [];
-                var sdata = Array.isArray(srv.server_data) ? srv.server_data : [];
-                for (var j = 0; j < sdata.length; j++) {
-                    if (sdata[j] && sdata[j].link_m3u8) {
-                        eps.push({
-                            name: sdata[j].name || ('Tập ' + (j + 1)),
-                            slug: sdata[j].slug || String(j + 1),
-                            url: sdata[j].link_m3u8
-                        });
-                    }
-                }
-                if (eps.length > 0) {
-                    var sname = srv.server_name || 'Vietsub';
-                    servers.push({
-                        name: sname,
-                        flags: parseLangFlags(sname),
-                        episodes: eps
+    function parseDetailResponse(data) {
+        if (!data || !data.movie) return null;
+        var m = data.movie;
+        var movie = normalizeItem(m);
+        if (!movie || !movie.slug) return null;
+        movie.content = String(m.content || '').replace(/<[^>]+>/g, '').trim();
+        movie.actor = Array.isArray(m.actor) ? m.actor : [];
+        movie.director = Array.isArray(m.director) ? m.director : [];
+        movie.episode_total = m.episode_total || '';
+        movie.status = m.status || '';
+
+        var servers = [];
+        var rawEps = Array.isArray(data.episodes) ? data.episodes : [];
+        for (var i = 0; i < rawEps.length; i++) {
+            var srv = rawEps[i];
+            var eps = [];
+            var sdata = (srv && Array.isArray(srv.server_data)) ? srv.server_data : [];
+            for (var j = 0; j < sdata.length; j++) {
+                if (sdata[j] && isValidStreamUrl(sdata[j].link_m3u8)) {
+                    eps.push({
+                        name: sdata[j].name || ('Tập ' + (j + 1)),
+                        slug: sdata[j].slug || String(j + 1),
+                        url: sdata[j].link_m3u8
                     });
                 }
             }
-            cb(null, { movie: movie, servers: servers });
-        });
+            if (eps.length > 0) {
+                var sname = srv.server_name || 'Vietsub';
+                servers.push({
+                    name: sname,
+                    flags: parseLangFlags(sname),
+                    episodes: eps
+                });
+            }
+        }
+        return { movie: movie, servers: servers };
+    }
+
+    function putDetailCache(slug, detailObj) {
+        if (!slug || !detailObj) return;
+        if (!detailCache[slug]) {
+            detailOrder.push(slug);
+            if (detailOrder.length > DETAIL_CACHE_MAX) {
+                var oldest = detailOrder.shift();
+                if (oldest && oldest !== slug) delete detailCache[oldest];
+            }
+        }
+        detailCache[slug] = { ts: Date.now(), data: detailObj };
+    }
+
+    function getDetailFromCache(slug) {
+        var entry = detailCache[slug];
+        if (!entry) return null;
+        if ((Date.now() - entry.ts) >= DETAIL_CACHE_TTL) {
+            delete detailCache[slug];
+            return null;
+        }
+        return entry.data;
+    }
+
+    function fetchDetailInternal(slug, cb, skipCache) {
+        if (!slug) {
+            setTimeout(function () { cb(new Error('Thiếu mã phim'), null); }, 0);
+            return;
+        }
+        if (!skipCache) {
+            var cached = getDetailFromCache(slug);
+            if (cached) {
+                setTimeout(function () { cb(null, cached); }, 0);
+                return;
+            }
+            if (inflightDetails[slug]) {
+                inflightDetails[slug].push(cb);
+                return;
+            }
+            inflightDetails[slug] = [cb];
+        }
+
+        var url = BASE + '/phim/' + encodeURIComponent(slug);
+        xhrJson(url, function (err, data) {
+            var parsed = (!err && data) ? parseDetailResponse(data) : null;
+            var outErr = parsed ? null : (err || new Error('Không tìm thấy phim'));
+            if (parsed) putDetailCache(slug, parsed);
+
+            if (skipCache) {
+                cb(outErr, parsed);
+                return;
+            }
+            var listeners = inflightDetails[slug] || [];
+            delete inflightDetails[slug];
+            for (var i = 0; i < listeners.length; i++) {
+                try { listeners[i](outErr, parsed); } catch (e) {}
+            }
+        }, { skipCache: !!skipCache, timeout: 10000 });
+    }
+
+    function fetchDetail(slug, cb) {
+        fetchDetailInternal(slug, cb, false);
+    }
+
+    function fetchFreshDetail(slug, cb) {
+        fetchDetailInternal(slug, cb, true);
+    }
+
+    function prefetchDetail(slug) {
+        if (!slug) return;
+        if (getDetailFromCache(slug)) return;
+        if (inflightDetails[slug]) return;
+        if (activePrefetches >= MAX_CONCURRENT_PREFETCH) return;
+        activePrefetches++;
+        fetchDetailInternal(slug, function () {
+            activePrefetches = Math.max(0, activePrefetches - 1);
+        }, false);
     }
 
     function searchMovies(keyword, cb) {
@@ -185,6 +392,7 @@ var TPApi = (function () {
         if (opts.lang) params.sort_lang = opts.lang;
         if (opts.country) params.country = opts.country;
         if (opts.category) params.category = opts.category;
+        if (opts.year) params.year = opts.year;
         fetchList(typePath, params, cb);
     }
 
@@ -199,100 +407,421 @@ var TPApi = (function () {
         if (remaining === 0) return done(results);
         keys.forEach(function (key) {
             tasks[key](function (err, val) {
-                results[key] = err ? [] : val;
+                results[key] = err ? null : val;
                 remaining--;
                 if (remaining === 0) done(results);
             });
         });
     }
 
-    // Deduplicate & sort top rated with Bayesian weighting
+    // Deduplicate movie lists preserving highest-metadata item
     function dedupe(lists) {
         var seen = {};
         var out = [];
         for (var i = 0; i < lists.length; i++) {
             var arr = lists[i] || [];
             for (var j = 0; j < arr.length; j++) {
-                if (arr[j] && arr[j].slug && !seen[arr[j].slug]) {
-                    seen[arr[j].slug] = true;
-                    out.push(arr[j]);
+                var item = arr[j];
+                if (item && item.slug) {
+                    if (!seen[item.slug]) {
+                        seen[item.slug] = item;
+                        out.push(item);
+                    } else {
+                        var existing = seen[item.slug];
+                        if (item.chieurap && !existing.chieurap) existing.chieurap = true;
+                        if (item.trendingRank && (!existing.trendingRank || item.trendingRank < existing.trendingRank)) {
+                            existing.trendingRank = item.trendingRank;
+                            existing.trendingTag = item.trendingTag || existing.trendingTag;
+                        }
+                        if (getTmdbVotes(item) > getTmdbVotes(existing)) existing.tmdb = item.tmdb;
+                    }
                 }
             }
         }
         return out;
     }
 
-    function fetchHomeData(cb) {
+    // Compact localStorage SWR Home Cache
+    function compactHomeForCache(home) {
+        return {
+            ts: home.updatedAt || Date.now(),
+            heroList: home.heroList || [],
+            top10: home.top10 || [],
+            chieuRap: home.chieuRap || [],
+            moiCapNhat: home.moiCapNhat || [],
+            dubbed: home.dubbed || [],
+            phimLe: home.phimLe || [],
+            phimBoHan: home.phimBoHan || [],
+            phimBoTrung: home.phimBoTrung || [],
+            auMy: home.auMy || [],
+            hoatHinh: home.hoatHinh || [],
+            vietNam: home.vietNam || []
+        };
+    }
+
+    function hydrateCachedHome(stored) {
+        if (!stored || !Array.isArray(stored.top10) || stored.top10.length === 0) return null;
+        var pool = dedupe([
+            stored.top10, stored.chieuRap, stored.phimLe, stored.dubbed,
+            stored.phimBoHan, stored.phimBoTrung, stored.auMy,
+            stored.hoatHinh, stored.vietNam, stored.moiCapNhat
+        ]);
+        if (pool.length === 0) return null;
+        return {
+            pool: pool,
+            heroList: (stored.heroList && stored.heroList.length) ? stored.heroList : stored.top10.slice(0, 6),
+            top10: stored.top10,
+            topWeek: stored.top10,
+            chieuRap: stored.chieuRap || [],
+            moiCapNhat: stored.moiCapNhat || [],
+            dubbed: stored.dubbed || [],
+            phimLe: stored.phimLe || [],
+            phimBoHan: stored.phimBoHan || [],
+            phimBoTrung: stored.phimBoTrung || [],
+            auMy: stored.auMy || [],
+            hoatHinh: stored.hoatHinh || [],
+            vietNam: stored.vietNam || [],
+            updatedAt: stored.ts || Date.now()
+        };
+    }
+
+    function getCachedHomeData() {
+        try {
+            var raw = localStorage.getItem(HOME_CACHE_KEY);
+            if (!raw) return null;
+            var parsed = JSON.parse(raw);
+            if (!parsed || !parsed.ts) return null;
+            var age = Date.now() - parsed.ts;
+            if (age > HOME_STALE_MAX) return null;
+            var hydrated = hydrateCachedHome(parsed);
+            if (!hydrated) return null;
+            return {
+                data: hydrated,
+                ts: parsed.ts,
+                ageMs: age,
+                isFresh: age < HOME_FRESH_TTL
+            };
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function saveCachedHomeData(homeData) {
+        try {
+            if (!homeData || !homeData.top10 || !homeData.top10.length) return;
+            localStorage.setItem(HOME_CACHE_KEY, JSON.stringify(compactHomeForCache(homeData)));
+        } catch (e) {}
+    }
+
+    function fetchExternalRankings(cb) {
         parallel({
-            moi1: function (next) { fetchList('/danh-sach/phim-moi-cap-nhat-v3', { page: 1 }, next); },
-            moi2: function (next) { fetchList('/danh-sach/phim-moi-cap-nhat-v3', { page: 2 }, next); },
-            thuyetMinh: function (next) { fetchList('/v1/api/danh-sach/phim-le', { page: 1, limit: 20, sort_lang: 'thuyet-minh' }, next); },
-            longTieng: function (next) { fetchList('/v1/api/danh-sach/phim-bo', { page: 1, limit: 20, sort_lang: 'long-tieng' }, next); },
-            phimLe: function (next) { fetchList('/v1/api/danh-sach/phim-le', { page: 1, limit: 20 }, next); },
-            phimBoHan: function (next) { fetchList('/v1/api/danh-sach/phim-bo', { page: 1, limit: 20, country: 'han-quoc' }, next); },
-            phimBoTrung: function (next) { fetchList('/v1/api/danh-sach/phim-bo', { page: 1, limit: 20, country: 'trung-quoc' }, next); },
-            auMy: function (next) { fetchList('/v1/api/danh-sach/phim-le', { page: 1, limit: 20, country: 'au-my' }, next); },
-            hoatHinh: function (next) { fetchList('/v1/api/danh-sach/hoat-hinh', { page: 1, limit: 20 }, next); },
-            vietNam: function (next) { fetchList('/v1/api/danh-sach/phim-le', { page: 1, limit: 16, country: 'viet-nam' }, next); }
+            trending: function (next) {
+                xhrJson(TMDB_TRENDING_URL, function (err, data) {
+                    if (!err && data && Array.isArray(data.metas) && data.metas.length > 0) {
+                        return next(null, { source: 'tmdb', metas: data.metas });
+                    }
+                    // Fallback to Cinemeta top movies if tmdb-addon is unreachable
+                    xhrJson(CINEMETA_TOP_URL, function (err2, data2) {
+                        if (!err2 && data2 && Array.isArray(data2.metas)) {
+                            return next(null, { source: 'cinemeta', metas: data2.metas.slice(0, 25) });
+                        }
+                        next(null, { source: 'none', metas: [] });
+                    }, { timeout: 3500 });
+                }, { timeout: 4500 });
+            },
+            top: function (next) {
+                xhrJson(TMDB_TOP_URL, function (err, data) {
+                    if (!err && data && Array.isArray(data.metas)) {
+                        return next(null, { source: 'tmdb', metas: data.metas });
+                    }
+                    next(null, { source: 'none', metas: [] });
+                }, { timeout: 4500 });
+            }
         }, function (res) {
-            var pool = dedupe([
-                res.phimLe, res.thuyetMinh, res.longTieng, res.phimBoHan,
-                res.phimBoTrung, res.auMy, res.hoatHinh, res.vietNam, res.moi1, res.moi2
+            cb(res.trending || { source: 'none', metas: [] }, res.top || { source: 'none', metas: [] });
+        });
+    }
+
+    function resolveTmdbMatches(basePool, trendingPack, topPack, cb) {
+        var curYear = new Date().getFullYear();
+        var existingByTmdb = {};
+        var existingByImdb = {};
+        var i;
+
+        for (i = 0; i < basePool.length; i++) {
+            var tid = getTmdbId(basePool[i]);
+            var iid = getImdbId(basePool[i]);
+            if (tid) existingByTmdb[tid] = basePool[i];
+            if (iid) existingByImdb[iid] = basePool[i];
+        }
+
+        var tmdbRankMap = {};
+        var imdbRankMap = {};
+        var toLookup = [];
+        var seenId = {};
+
+        function ingest(pack, rankOffset, tagLabel) {
+            if (!pack || !Array.isArray(pack.metas)) return;
+            for (var k = 0; k < pack.metas.length; k++) {
+                var m = pack.metas[k];
+                if (!m || !m.id) continue;
+                var rawId = String(m.id);
+                var yr = parseInt(m.year || m.releaseInfo || '0', 10) || 0;
+                var rating = parseFloat(m.imdbRating || '0') || 0;
+                if (yr > curYear) continue;
+                if (rating <= 0) continue;
+
+                var rank = rankOffset + k + 1;
+                if (rawId.indexOf('tmdb:') === 0) {
+                    var numId = rawId.slice(5);
+                    if (!numId || seenId[numId]) continue;
+                    seenId[numId] = true;
+                    tmdbRankMap[numId] = { rank: rank, tag: tagLabel };
+                    if (existingByTmdb[numId]) {
+                        existingByTmdb[numId].trendingRank = rank;
+                        existingByTmdb[numId].trendingTag = tagLabel;
+                    } else if (toLookup.length < 12) {
+                        toLookup.push({ id: numId, rank: rank, tag: tagLabel });
+                    }
+                } else if (rawId.indexOf('tt') === 0) {
+                    if (!imdbRankMap[rawId]) {
+                        imdbRankMap[rawId] = { rank: rank, tag: tagLabel };
+                        if (existingByImdb[rawId]) {
+                            existingByImdb[rawId].trendingRank = rank;
+                            existingByImdb[rawId].trendingTag = tagLabel;
+                        }
+                    }
+                }
+            }
+        }
+
+        ingest(trendingPack, 0, 'THỊNH HÀNH TUẦN');
+        ingest(topPack, 12, 'TOP PHỔ BIẾN THÁNG');
+
+        if (toLookup.length === 0) {
+            return cb([]);
+        }
+
+        var matched = [];
+        var remaining = toLookup.length;
+
+        function onLookupDone(entry, err, data) {
+            if (!err && data) {
+                var parsed = parseDetailResponse(data);
+                if (parsed && parsed.movie && parsed.servers && parsed.servers.length > 0) {
+                    parsed.movie.trendingRank = entry.rank;
+                    parsed.movie.trendingTag = entry.tag;
+                    putDetailCache(parsed.movie.slug, parsed);
+                    matched.push(parsed.movie);
+                }
+            }
+            remaining--;
+            if (remaining === 0) {
+                matched.sort(function (a, b) {
+                    return (a.trendingRank || 99) - (b.trendingRank || 99);
+                });
+                cb(matched);
+            }
+        }
+
+        for (i = 0; i < toLookup.length; i++) {
+            (function (entry) {
+                xhrJson(BASE + '/tmdb/movie/' + encodeURIComponent(entry.id), function (err, data) {
+                    onLookupDone(entry, err, data);
+                }, { timeout: 3500 });
+            })(toLookup[i]);
+        }
+    }
+
+    function buildTopWeekList(pool) {
+        var sorted = pool.slice().sort(function (a, b) {
+            return popularityScore(b) - popularityScore(a);
+        });
+        var top = [];
+        var vnLowVoteCount = 0;
+        var i;
+        for (i = 0; i < sorted.length && top.length < 10; i++) {
+            var item = sorted[i];
+            if (!item || !item.slug || !item.poster_url) continue;
+            var isVnNoVotes = hasCountrySlug(item, 'viet-nam') && getTmdbVotes(item) < 20;
+            if (isVnNoVotes) {
+                if (vnLowVoteCount >= 2) continue;
+                vnLowVoteCount++;
+            }
+            top.push(item);
+        }
+        return top;
+    }
+
+    function fetchHomeDataFresh(cb) {
+        var curYear = new Date().getFullYear();
+        parallel({
+            chieuRap1: function (next) { fetchList('/v1/api/danh-sach/phim-chieu-rap', { page: 1, limit: 24 }, next); },
+            chieuRap2: function (next) { fetchList('/v1/api/danh-sach/phim-chieu-rap', { page: 2, limit: 24 }, next); },
+            moi1: function (next) { fetchList('/danh-sach/phim-moi-cap-nhat-v3', { page: 1 }, next); },
+            thuyetMinh: function (next) { fetchList('/v1/api/danh-sach/phim-le', { page: 1, limit: 18, sort_lang: 'thuyet-minh' }, next); },
+            longTieng: function (next) { fetchList('/v1/api/danh-sach/phim-bo', { page: 1, limit: 18, sort_lang: 'long-tieng' }, next); },
+            phimLe: function (next) { fetchList('/v1/api/danh-sach/phim-le', { page: 1, limit: 20, year: curYear }, next); },
+            phimBoHan: function (next) { fetchList('/v1/api/danh-sach/phim-bo', { page: 1, limit: 18, country: 'han-quoc' }, next); },
+            phimBoTrung: function (next) { fetchList('/v1/api/danh-sach/phim-bo', { page: 1, limit: 18, country: 'trung-quoc' }, next); },
+            auMy: function (next) { fetchList('/v1/api/danh-sach/phim-le', { page: 1, limit: 18, country: 'au-my' }, next); },
+            hoatHinh: function (next) { fetchList('/v1/api/danh-sach/hoat-hinh', { page: 1, limit: 18 }, next); },
+            vietNam: function (next) { fetchList('/v1/api/danh-sach/phim-le', { page: 1, limit: 18, country: 'viet-nam' }, next); },
+            rankings: function (next) {
+                fetchExternalRankings(function (trendingPack, topPack) {
+                    next(null, { trending: trendingPack, top: topPack });
+                });
+            }
+        }, function (res) {
+            var chieuRap1 = res.chieuRap1 || [];
+            var chieuRap2 = res.chieuRap2 || [];
+            var moi1 = res.moi1 || [];
+            var thuyetMinh = res.thuyetMinh || [];
+            var longTieng = res.longTieng || [];
+            var phimLe = (res.phimLe && res.phimLe.length > 0) ? res.phimLe : chieuRap1;
+            var phimBoHan = res.phimBoHan || [];
+            var phimBoTrung = res.phimBoTrung || [];
+            var auMy = res.auMy || [];
+            var hoatHinh = res.hoatHinh || [];
+            var vietNam = res.vietNam || [];
+            var rankPack = res.rankings || { trending: null, top: null };
+
+            var basePool = dedupe([
+                chieuRap1, chieuRap2, phimLe, auMy, vietNam,
+                thuyetMinh, longTieng, phimBoHan, phimBoTrung, hoatHinh, moi1
             ]);
 
-            // Build Top 10 Ranked using Bayesian TMDB score
-            var topRated = pool.slice().sort(function (a, b) {
-                return bayesianScore(b) - bayesianScore(a);
-            }).slice(0, 10);
+            resolveTmdbMatches(basePool, rankPack.trending, rankPack.top, function (tmdbMatched) {
+                var pool = dedupe([tmdbMatched, basePool]);
+                var topWeek = buildTopWeekList(pool);
 
-            // Combine Thuyết Minh + Lồng Tiếng row
-            var dubbed = dedupe([res.thuyetMinh, res.longTieng]).slice(0, 20);
+                // Dedicated Phim Chiếu Rạp row ranked with newest & biggest hits up front
+                var chieuRapPool = dedupe([chieuRap1, chieuRap2]);
+                for (var t = 0; t < tmdbMatched.length; t++) {
+                    if (tmdbMatched[t].chieurap) chieuRapPool = dedupe([[tmdbMatched[t]], chieuRapPool]);
+                }
+                var chieuRap = chieuRapPool.slice().sort(function (a, b) {
+                    return popularityScore(b) - popularityScore(a);
+                }).slice(0, 20);
 
-            cb({
-                pool: pool,
-                heroList: topRated.slice(0, 6),
-                top10: topRated,
-                moiCapNhat: res.moi1,
-                dubbed: dubbed,
-                phimLe: res.phimLe,
-                phimBoHan: res.phimBoHan,
-                phimBoTrung: res.phimBoTrung,
-                auMy: res.auMy,
-                hoatHinh: res.hoatHinh,
-                vietNam: res.vietNam
+                // Hero carousel: top 6 trending/box-office hits with valid backdrops
+                var heroList = [];
+                for (var h = 0; h < topWeek.length && heroList.length < 6; h++) {
+                    if (topWeek[h].thumb_url || topWeek[h].poster_url) {
+                        heroList.push(topWeek[h]);
+                    }
+                }
+                if (heroList.length === 0) heroList = topWeek.slice(0, 6);
+
+                var dubbed = dedupe([thuyetMinh, longTieng]).slice(0, 20);
+
+                var homeData = {
+                    pool: pool,
+                    heroList: heroList,
+                    top10: topWeek,
+                    topWeek: topWeek,
+                    chieuRap: chieuRap,
+                    moiCapNhat: moi1,
+                    dubbed: dubbed,
+                    phimLe: phimLe,
+                    phimBoHan: phimBoHan,
+                    phimBoTrung: phimBoTrung,
+                    auMy: auMy,
+                    hoatHinh: hoatHinh,
+                    vietNam: vietNam,
+                    updatedAt: Date.now()
+                };
+
+                if (topWeek.length > 0) {
+                    saveCachedHomeData(homeData);
+                }
+                cb(homeData);
             });
         });
     }
 
-    // Fallback stream search via NguonC if a KKPhim m3u8 fails
+    var bgRefreshRunning = false;
+    function fetchHomeData(cb, onRefresh) {
+        var cached = getCachedHomeData();
+
+        // Stale-while-revalidate mode when caller supplies onRefresh callback
+        if (typeof onRefresh === 'function') {
+            if (cached) {
+                setTimeout(function () { cb(cached.data, { fromCache: true }); }, 0);
+                if (!bgRefreshRunning) {
+                    bgRefreshRunning = true;
+                    fetchHomeDataFresh(function (fresh) {
+                        bgRefreshRunning = false;
+                        if (fresh && fresh.pool && fresh.pool.length > 0) {
+                            onRefresh(fresh);
+                        }
+                    });
+                }
+                return;
+            }
+            fetchHomeDataFresh(function (fresh) {
+                cb(fresh, { fromCache: false });
+            });
+            return;
+        }
+
+        // Backwards-compatible single-callback mode: serve fresh cache immediately (<50ms)
+        if (cached && cached.isFresh) {
+            setTimeout(function () { cb(cached.data); }, 0);
+            if (cached.ageMs > HOME_BG_REFRESH_AFTER && !bgRefreshRunning) {
+                bgRefreshRunning = true;
+                fetchHomeDataFresh(function () { bgRefreshRunning = false; });
+            }
+            return;
+        }
+
+        fetchHomeDataFresh(function (fresh) {
+            if ((!fresh || !fresh.pool || fresh.pool.length === 0) && cached) {
+                cb(cached.data);
+                return;
+            }
+            cb(fresh);
+        });
+    }
+
+    // Legacy fallback helper kept for backwards compatibility (NguonC currently removed direct m3u8)
     function fetchNguonCFallback(movieName, epSlug, cb) {
+        if (!movieName) return cb(null);
         var url = NGUONC_BASE + '/films/search?keyword=' + encodeURIComponent(movieName);
         xhrJson(url, function (err, data) {
             if (err || !data || !Array.isArray(data.items) || !data.items.length) return cb(null);
             var slug = data.items[0].slug;
+            if (!slug) return cb(null);
             xhrJson(NGUONC_BASE + '/film/' + encodeURIComponent(slug), function (err2, d2) {
                 if (err2 || !d2 || !d2.movie || !Array.isArray(d2.movie.episodes)) return cb(null);
                 var eps = d2.movie.episodes[0] && d2.movie.episodes[0].items;
                 if (!Array.isArray(eps) || !eps.length) return cb(null);
                 for (var i = 0; i < eps.length; i++) {
-                    if (eps[i].slug === epSlug && eps[i].embed) {
-                        return cb(eps[i].m3u8 || null);
+                    if (eps[i] && eps[i].slug === epSlug && isValidStreamUrl(eps[i].m3u8)) {
+                        return cb(eps[i].m3u8);
                     }
                 }
-                cb(eps[0].m3u8 || null);
-            }, true);
-        }, true);
+                cb(isValidStreamUrl(eps[0] && eps[0].m3u8) ? eps[0].m3u8 : null);
+            }, { skipCache: true, timeout: 4000 });
+        }, { skipCache: true, timeout: 4000 });
     }
 
     return {
         imgUrl: imgUrl,
+        rawImgUrl: rawImgUrl,
+        fastPosterUrl: fastPosterUrl,
+        fastBackdropUrl: fastBackdropUrl,
         parseLangFlags: parseLangFlags,
         getTmdbScore: getTmdbScore,
         getTmdbVotes: getTmdbVotes,
         bayesianScore: bayesianScore,
+        popularityScore: popularityScore,
+        getCachedHomeData: getCachedHomeData,
         fetchHomeData: fetchHomeData,
         fetchByFilter: fetchByFilter,
         fetchDetail: fetchDetail,
+        fetchFreshDetail: fetchFreshDetail,
+        prefetchDetail: prefetchDetail,
         searchMovies: searchMovies,
         fetchList: fetchList,
         fetchNguonCFallback: fetchNguonCFallback
