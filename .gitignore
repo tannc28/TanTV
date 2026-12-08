@@ -1,0 +1,8 @@
+.DS_Store
+*.wgt
+*.p12
+*.pem
+*.cer
+*.key
+node_modules/
+scratch/

@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=1920, height=1080, initial-scale=1.0">
+    <title>TanTV</title>
+    <link rel="stylesheet" href="css/app.css">
+    <script src="$WEBAPIS/webapis/webapis.js"></script>
+</head>
+<body>
+    <!-- Samsung Hardware AVPlay surface (sits behind player HUD when playing) -->
+    <object id="av-player" type="application/avplayer"></object>
+    <!-- Fallback HTML5 video for non-Tizen browser preview -->
+    <video id="html5-player" playsinline></video>
+
+    <!-- Splash Loader -->
+    <div id="splash">
+        <div class="splash-logo">TANTV</div>
+        <div class="splash-sub">PHIM VIỆT · VIETSUB · THUYẾT MINH · LỒNG TIẾNG · TRUYỀN HÌNH</div>
+        <div class="splash-bar"><div class="splash-bar-fill"></div></div>
+    </div>
+
+    <!-- Main App Shell -->
+    <div id="app" class="hidden">
+        <!-- Left Netflix-style Collapsible Sidebar -->
+        <aside id="sidebar">
+            <div class="brand-box">
+                <div class="brand-mark">T</div>
+                <div class="brand-name">TANTV</div>
+            </div>
+            <div id="nav-list"></div>
+            <div class="sidebar-footer">
+                <div id="sidebar-clock">00:00</div>
+            </div>
+        </aside>
+
+        <!-- Content Viewport -->
+        <main id="main-stage">
+            <!-- VIEW 1: HOME (Netflix Hero + Horizontal Rows) -->
+            <section id="view-home" class="view active">
+                <div id="hero">
+                    <div id="hero-bg"></div>
+                    <div class="hero-vignette-left"></div>
+                    <div class="hero-vignette-bottom"></div>
+                    <div class="hero-content">
+                        <div class="hero-eyebrow">
+                            <span class="brand-pill">TANTV</span>
+                            <span id="hero-tag" class="eyebrow-tag">NỔI BẬT HÔM NAY</span>
+                        </div>
+                        <h1 id="hero-title">Đang tải phim...</h1>
+                        <div id="hero-origin" class="hero-origin"></div>
+                        <div id="hero-meta" class="hero-meta"></div>
+                        <div id="hero-flags" class="hero-flags"></div>
+                        <div id="hero-cats" class="hero-cats"></div>
+                        <div id="hero-actions" class="hero-actions"></div>
+                    </div>
+                </div>
+                <div id="home-rows-viewport">
+                    <div id="home-rows-track"></div>
+                </div>
+            </section>
+
+            <!-- VIEW 2: BROWSE / FILTER GRID (Phim Lẻ, Phim Bộ, Thuyết Minh, Hoạt Hình) -->
+            <section id="view-browse" class="view">
+                <div class="page-header">
+                    <h2 id="browse-title">Phim Lẻ</h2>
+                    <div id="browse-subtitle" class="page-subtitle"></div>
+                </div>
+                <div id="filter-lang-row" class="filter-bar"></div>
+                <div id="filter-country-row" class="filter-bar"></div>
+                <div id="filter-cat-row" class="filter-bar"></div>
+                <div id="browse-grid-viewport">
+                    <div id="browse-grid"></div>
+                    <div id="browse-load-more" class="load-more-row"></div>
+                </div>
+            </section>
+
+            <!-- VIEW 3: SEARCH (On-screen Keyboard + Live Results) -->
+            <section id="view-search" class="view">
+                <div class="search-layout">
+                    <div class="search-left">
+                        <div class="search-input-box">
+                            <span class="search-icon">🔍</span>
+                            <span id="search-query-text" class="placeholder">Nhập tên phim cần tìm...</span>
+                        </div>
+                        <div id="search-keyboard"></div>
+                        <div class="search-suggestions-label">Tìm nhanh:</div>
+                        <div id="search-quick-chips"></div>
+                    </div>
+                    <div class="search-right">
+                        <div id="search-status" class="search-status">Gõ tên phim (có dấu hoặc không dấu) để tìm ngay</div>
+                        <div id="search-results-viewport">
+                            <div id="search-results-grid"></div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- VIEW 4: MY LIST & HISTORY -->
+            <section id="view-mylist" class="view">
+                <div class="page-header">
+                    <h2>Danh Sách Của Tôi</h2>
+                    <div id="mylist-taste-summary" class="page-subtitle"></div>
+                </div>
+                <div id="mylist-tabs" class="filter-bar"></div>
+                <div id="mylist-viewport">
+                    <div id="mylist-grid"></div>
+                </div>
+            </section>
+
+            <!-- VIEW 5: LIVE TV (TRUYỀN HÌNH VIỆT NAM) -->
+            <section id="view-livetv" class="view">
+                <div class="page-header">
+                    <h2>Truyền Hình Trực Tuyến</h2>
+                    <div id="livetv-subtitle" class="page-subtitle">Đang tải danh sách kênh Việt Nam...</div>
+                </div>
+                <div id="livetv-groups" class="filter-bar"></div>
+                <div id="livetv-viewport">
+                    <div id="livetv-grid"></div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- VIEW 6: MOVIE DETAIL OVERLAY -->
+    <div id="detail-overlay" class="overlay hidden">
+        <div id="detail-bg"></div>
+        <div class="detail-vignette"></div>
+        <div class="detail-scroll-viewport">
+            <div id="detail-inner">
+                <div class="detail-top">
+                    <div class="detail-poster-wrap">
+                        <img id="detail-poster" alt="">
+                    </div>
+                    <div class="detail-info">
+                        <div class="detail-eyebrow">
+                            <span class="brand-pill">TANTV</span>
+                            <span id="detail-status-badge" class="eyebrow-tag"></span>
+                        </div>
+                        <h1 id="detail-title"></h1>
+                        <div id="detail-origin" class="detail-origin"></div>
+                        <div id="detail-meta" class="hero-meta"></div>
+                        <div id="detail-flags" class="hero-flags"></div>
+                        <p id="detail-desc" class="detail-desc"></p>
+                        <div id="detail-cast" class="detail-cast"></div>
+                        <div id="detail-actions" class="detail-actions"></div>
+                    </div>
+                </div>
+
+                <!-- Server / Language Switcher (Vietsub / Thuyết Minh / Lồng Tiếng) -->
+                <div id="detail-servers-section" class="detail-section hidden">
+                    <div class="section-label">Chọn nguồn phát (Vietsub · Thuyết Minh · Lồng Tiếng)</div>
+                    <div id="detail-servers" class="chip-row"></div>
+                </div>
+
+                <!-- Episode Range Tabs + Episode Grid -->
+                <div id="detail-episodes-section" class="detail-section hidden">
+                    <div class="section-header-row">
+                        <div id="detail-episodes-label" class="section-label">Danh sách tập</div>
+                        <div id="detail-ep-ranges" class="chip-row"></div>
+                    </div>
+                    <div id="detail-episodes-grid"></div>
+                </div>
+
+                <!-- Similar Movies ("Phim tương tự") -->
+                <div id="detail-similar-section" class="detail-section hidden">
+                    <div class="section-label">Phim tương tự bạn có thể thích</div>
+                    <div id="detail-similar-row"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- VIEW 6: FULLSCREEN PLAYER HUD -->
+    <div id="player-overlay" class="overlay hidden">
+        <div id="player-spinner" class="hidden">
+            <div class="spinner-ring"></div>
+            <div id="player-spinner-text">Đang tải luồng phim...</div>
+        </div>
+
+        <!-- Next Episode Auto-Play Countdown -->
+        <div id="next-ep-card" class="hidden">
+            <div class="next-ep-label">TẬP TIẾP THEO</div>
+            <div id="next-ep-title" class="next-ep-title"></div>
+            <div id="next-ep-countdown" class="next-ep-count">Tự phát sau 8s · Bấm OK để xem ngay</div>
+        </div>
+
+        <!-- In-Player Episode / Server Quick Drawer -->
+        <div id="player-drawer" class="hidden">
+            <div class="drawer-header">
+                <span id="drawer-title">Chọn tập / Ngôn ngữ</span>
+                <span class="drawer-hint">Bấm BACK để đóng</span>
+            </div>
+            <div id="drawer-servers" class="chip-row"></div>
+            <div id="drawer-list"></div>
+        </div>
+
+        <!-- Player Controls HUD -->
+        <div id="player-hud">
+            <div class="hud-top">
+                <div class="hud-title-group">
+                    <div id="hud-movie-title"></div>
+                    <div id="hud-ep-info"></div>
+                </div>
+                <div class="hud-right-group">
+                    <span id="hud-lang-badge"></span>
+                    <span id="hud-clock">00:00</span>
+                </div>
+            </div>
+            <div class="hud-bottom">
+                <div id="hud-progress-wrap" class="progress-wrap">
+                    <span id="hud-time-cur">00:00</span>
+                    <div class="progress-bar-bg">
+                        <div id="hud-progress-fill"></div>
+                        <div id="hud-progress-dot"></div>
+                    </div>
+                    <span id="hud-time-dur">00:00</span>
+                </div>
+                <div id="hud-controls"></div>
+                <div id="hud-hints" class="hud-hints">
+                    <span>◀ ▶ Tua 15 giây</span>
+                    <span>OK Tạm dừng / Phát</span>
+                    <span>▼ Điều khiển & Đổi Thuyết Minh / Tập</span>
+                    <span>BACK Thoát</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Exit Confirmation Modal -->
+    <div id="exit-modal" class="overlay hidden">
+        <div class="modal-card">
+            <div class="modal-title">Thoát TanTV?</div>
+            <div class="modal-sub">Bạn có muốn đóng ứng dụng TanTV không?</div>
+            <div id="exit-actions" class="modal-actions"></div>
+        </div>
+    </div>
+
+    <!-- Global Toast -->
+    <div id="toast" class="hidden"></div>
+
+    <!-- Scripts (Pure ES5, zero build step needed) -->
+    <script src="js/storage.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/iptv.js"></script>
+    <script src="js/recommend.js"></script>
+    <script src="js/player.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>
