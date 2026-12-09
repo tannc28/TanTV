@@ -1,0 +1,948 @@
+/* TanTV Cinema Player & Live TV OSD Stylesheet — Apple TV+ / Netflix 10-Foot Standard
+   Strict Samsung Tizen 3.0 / Chrome 47 (WebKit 538.1) Flexbox-only CSS */
+
+/* ==================== PLAYER OVERLAY CONTAINER ==================== */
+#player-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 1920px;
+    height: 1080px;
+    background: transparent;
+    z-index: 600;
+    overflow: hidden;
+}
+
+/* ==================== LOADING SPINNER ==================== */
+#player-spinner {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 1920px;
+    height: 1080px;
+    background: rgba(5, 6, 10, 0.50);
+    display: -webkit-flex;
+    display: flex;
+    -webkit-flex-direction: column;
+    flex-direction: column;
+    -webkit-align-items: center;
+    align-items: center;
+    -webkit-justify-content: center;
+    justify-content: center;
+    z-index: 25;
+}
+
+#player-overlay .spinner-ring {
+    width: 56px;
+    height: 56px;
+    border: 3.5px solid rgba(255, 255, 255, 0.16);
+    border-top-color: #e50914;
+    border-right-color: rgba(255, 255, 255, 0.72);
+    border-radius: 50%;
+    -webkit-animation: playerSpin 0.8s linear infinite;
+    animation: playerSpin 0.8s linear infinite;
+}
+
+@-webkit-keyframes playerSpin {
+    0% { -webkit-transform: rotate(0deg); }
+    100% { -webkit-transform: rotate(360deg); }
+}
+
+@keyframes playerSpin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+}
+
+#player-spinner-text {
+    margin-top: 20px;
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: 0.2px;
+    color: rgba(255, 255, 255, 0.90);
+    text-shadow: 0 2px 12px rgba(0, 0, 0, 0.85);
+}
+
+/* ==================== MAIN PLAYER HUD ==================== */
+#player-hud {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 1920px;
+    height: 1080px;
+    display: -webkit-flex;
+    display: flex;
+    -webkit-flex-direction: column;
+    flex-direction: column;
+    -webkit-justify-content: space-between;
+    justify-content: space-between;
+    opacity: 1;
+    -webkit-transition: opacity 200ms ease;
+    transition: opacity 200ms ease;
+    z-index: 15;
+}
+
+#player-hud.hud-hidden {
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* Top Floating Cinema Scrim */
+#player-hud .hud-top {
+    padding: 42px 72px 72px 72px;
+    background: -webkit-linear-gradient(top, rgba(4, 5, 8, 0.84) 0%, rgba(4, 5, 8, 0.46) 54%, rgba(4, 5, 8, 0) 100%);
+    background: linear-gradient(to bottom, rgba(4, 5, 8, 0.84) 0%, rgba(4, 5, 8, 0.46) 54%, rgba(4, 5, 8, 0) 100%);
+    display: -webkit-flex;
+    display: flex;
+    -webkit-justify-content: space-between;
+    justify-content: space-between;
+    -webkit-align-items: flex-start;
+    align-items: flex-start;
+}
+
+#player-hud .hud-title-group {
+    max-width: 1260px;
+    overflow: hidden;
+}
+
+#hud-movie-title {
+    display: -webkit-flex;
+    display: flex;
+    -webkit-align-items: center;
+    align-items: center;
+    font-size: 38px;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+    line-height: 1.15;
+    color: #ffffff;
+    text-shadow: 0 2px 16px rgba(0, 0, 0, 0.72);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.hud-title-text {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.hud-ch-pill {
+    display: -webkit-inline-flex;
+    display: inline-flex;
+    -webkit-align-items: center;
+    align-items: center;
+    -webkit-justify-content: center;
+    justify-content: center;
+    height: 36px;
+    padding: 0 13px;
+    margin-right: 16px;
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    font-size: 16px;
+    font-weight: 800;
+    letter-spacing: 1px;
+    color: rgba(255, 255, 255, 0.94);
+    font-variant-numeric: tabular-nums;
+    text-shadow: none;
+    -webkit-flex-shrink: 0;
+    flex-shrink: 0;
+}
+
+.hud-ch-hd-tag {
+    display: -webkit-inline-flex;
+    display: inline-flex;
+    -webkit-align-items: center;
+    align-items: center;
+    height: 24px;
+    padding: 0 8px;
+    margin-left: 14px;
+    border-radius: 5px;
+    background: rgba(255, 255, 255, 0.10);
+    border: 1px solid rgba(255, 255, 255, 0.20);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.9px;
+    color: rgba(255, 255, 255, 0.80);
+    text-shadow: none;
+    -webkit-flex-shrink: 0;
+    flex-shrink: 0;
+}
+
+#hud-ep-info {
+    margin-top: 8px;
+    font-size: 19px;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.70);
+    letter-spacing: 0.1px;
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.65);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Top-Right Metadata Cluster */
+#player-hud .hud-right-group {
+    display: -webkit-flex;
+    display: flex;
+    -webkit-align-items: center;
+    align-items: center;
+    padding-top: 4px;
+    -webkit-flex-shrink: 0;
+    flex-shrink: 0;
+}
+
+#hud-lang-badge {
+    display: -webkit-flex;
+    display: flex;
+    -webkit-align-items: center;
+    align-items: center;
+}
+
+.hud-meta-pill {
+    display: -webkit-inline-flex;
+    display: inline-flex;
+    -webkit-align-items: center;
+    align-items: center;
+    height: 36px;
+    padding: 0 15px;
+    margin-left: 10px;
+    border-radius: 18px;
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.2px;
+    color: rgba(255, 255, 255, 0.94);
+    white-space: nowrap;
+}
+
+.hud-lang-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    margin-right: 9px;
+    display: inline-block;
+    background: #38bdf8;
+    -webkit-flex-shrink: 0;
+    flex-shrink: 0;
+}
+
+.hud-lang-dot.dot-vs {
+    background: #38bdf8;
+}
+
+.hud-lang-dot.dot-tm {
+    background: #fbbf24;
+}
+
+.hud-lang-dot.dot-lt {
+    background: #34d399;
+}
+
+.hud-live-pill {
+    display: -webkit-inline-flex;
+    display: inline-flex;
+    -webkit-align-items: center;
+    align-items: center;
+    height: 36px;
+    padding: 0 16px;
+    border-radius: 18px;
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 1.3px;
+    color: #ffffff;
+    white-space: nowrap;
+}
+
+.hud-live-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    margin-right: 9px;
+    display: inline-block;
+    background: #e50914;
+    box-shadow: 0 0 8px rgba(229, 9, 20, 0.75);
+    -webkit-animation: hudLivePulse 1.8s ease-in-out infinite;
+    animation: hudLivePulse 1.8s ease-in-out infinite;
+    -webkit-flex-shrink: 0;
+    flex-shrink: 0;
+}
+
+@-webkit-keyframes hudLivePulse {
+    0% { opacity: 1; -webkit-transform: scale(1); }
+    50% { opacity: 0.45; -webkit-transform: scale(0.86); }
+    100% { opacity: 1; -webkit-transform: scale(1); }
+}
+
+@keyframes hudLivePulse {
+    0% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.45; transform: scale(0.86); }
+    100% { opacity: 1; transform: scale(1); }
+}
+
+#hud-clock {
+    margin-left: 22px;
+    font-size: 24px;
+    font-weight: 600;
+    letter-spacing: 0.6px;
+    color: rgba(255, 255, 255, 0.80);
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.65);
+}
+
+/* ==================== BOTTOM DOCK & CINEMA SCRUB BAR ==================== */
+#player-hud .hud-bottom {
+    padding: 116px 72px 40px 72px;
+    background: -webkit-linear-gradient(bottom, rgba(4, 5, 8, 0.94) 0%, rgba(4, 5, 8, 0.72) 52%, rgba(4, 5, 8, 0) 100%);
+    background: linear-gradient(to top, rgba(4, 5, 8, 0.94) 0%, rgba(4, 5, 8, 0.72) 52%, rgba(4, 5, 8, 0) 100%);
+}
+
+#player-hud .progress-wrap {
+    display: -webkit-flex;
+    display: flex;
+    -webkit-align-items: center;
+    align-items: center;
+    margin-bottom: 26px;
+}
+
+#hud-time-cur,
+#hud-time-dur {
+    font-size: 19px;
+    font-weight: 600;
+    width: 78px;
+    min-width: 78px;
+    letter-spacing: 0.3px;
+    font-variant-numeric: tabular-nums;
+}
+
+#hud-time-cur {
+    color: #ffffff;
+    text-align: left;
+}
+
+#hud-time-dur {
+    color: rgba(255, 255, 255, 0.60);
+    text-align: right;
+}
+
+#player-hud .progress-bar-bg {
+    -webkit-flex: 1;
+    flex: 1;
+    height: 6px;
+    background: rgba(255, 255, 255, 0.22);
+    border-radius: 3px;
+    position: relative;
+    margin: 0 18px;
+}
+
+#hud-progress-fill {
+    height: 100%;
+    width: 0%;
+    background: #e50914;
+    border-radius: 3px;
+    box-shadow: 0 0 12px rgba(229, 9, 20, 0.55);
+}
+
+#hud-progress-dot {
+    position: absolute;
+    top: -6px;
+    left: 0%;
+    width: 18px;
+    height: 18px;
+    margin-left: -9px;
+    border-radius: 50%;
+    background: #ffffff;
+    border: none;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.75);
+}
+
+/* ==================== TWO-TIER CINEMA TRANSPORT DOCK ==================== */
+#hud-controls {
+    display: -webkit-flex;
+    display: flex;
+    -webkit-align-items: center;
+    align-items: center;
+    margin-bottom: 22px;
+    min-height: 64px;
+}
+
+.hud-btn {
+    display: -webkit-inline-flex;
+    display: inline-flex;
+    -webkit-align-items: center;
+    align-items: center;
+    -webkit-justify-content: center;
+    justify-content: center;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: rgba(255, 255, 255, 0.92);
+    white-space: nowrap;
+    -webkit-transition: -webkit-transform 140ms cubic-bezier(0.22, 1, 0.36, 1), background-color 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+    transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), background-color 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+/* Primary Hero Play/Pause Circle */
+.hud-btn-hero {
+    width: 62px;
+    height: 62px;
+    min-width: 62px;
+    padding: 0;
+    margin-right: 12px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.16);
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    color: #ffffff;
+}
+
+/* Optical centering for solid Play triangle inside circle */
+.hud-btn-hero .tp-ico-play {
+    margin-left: 3px;
+}
+
+/* Secondary Circular Transport Controls (-15s, +15s, CH-, CH+) */
+.hud-btn-circle {
+    width: 52px;
+    height: 52px;
+    min-width: 52px;
+    padding: 0;
+    margin-right: 12px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.09);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: rgba(255, 255, 255, 0.90);
+}
+
+/* Hairline Vertical Divider Between Transport & Utility Pills */
+.hud-divider {
+    width: 1px;
+    height: 28px;
+    background: rgba(255, 255, 255, 0.16);
+    margin: 0 20px 0 8px;
+    -webkit-flex-shrink: 0;
+    flex-shrink: 0;
+}
+
+/* Utility Pill Buttons */
+.hud-btn-pill {
+    height: 46px;
+    padding: 0 18px;
+    margin-right: 12px;
+    border-radius: 23px;
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: 0.1px;
+    color: rgba(255, 255, 255, 0.88);
+}
+
+.hud-btn-ico {
+    display: -webkit-inline-flex;
+    display: inline-flex;
+    -webkit-align-items: center;
+    align-items: center;
+    -webkit-justify-content: center;
+    justify-content: center;
+    line-height: 1;
+}
+
+.hud-btn-pill .hud-btn-ico {
+    margin-right: 9px;
+}
+
+.hud-btn-ico svg {
+    display: block;
+}
+
+/* Amber accent on Saved Favorite star when unfocused */
+.hud-btn.is-fav .hud-btn-ico {
+    color: #fbbf24;
+}
+
+/* Unified White-Focus State (Hero Circle, Secondary Circle, & Utility Pills) */
+.hud-btn.focused {
+    background: #ffffff;
+    border-color: #ffffff;
+    color: #090a0f;
+    -webkit-transform: scale(1.07);
+    transform: scale(1.07);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.68);
+}
+
+.hud-btn.focused .hud-btn-ico {
+    color: #090a0f;
+}
+
+/* ==================== KEYCAP HINT BAR ==================== */
+#player-hud #hud-hints {
+    display: -webkit-flex;
+    display: flex;
+    -webkit-align-items: center;
+    align-items: center;
+    -webkit-flex-wrap: wrap;
+    flex-wrap: wrap;
+    font-size: 14px;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.58);
+}
+
+#player-hud #hud-hints .hud-hint-item {
+    display: -webkit-inline-flex;
+    display: inline-flex;
+    -webkit-align-items: center;
+    align-items: center;
+    margin-right: 26px;
+}
+
+#player-overlay .hud-kbd,
+#player-hud #hud-hints .hud-kbd {
+    display: -webkit-inline-flex;
+    display: inline-flex;
+    -webkit-align-items: center;
+    align-items: center;
+    -webkit-justify-content: center;
+    justify-content: center;
+    min-width: 24px;
+    height: 22px;
+    padding: 0 7px;
+    margin-right: 8px;
+    border-radius: 5px;
+    background: rgba(255, 255, 255, 0.10);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    color: rgba(255, 255, 255, 0.86);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    line-height: 1;
+}
+
+#player-overlay .hud-kbd + .hud-kbd,
+#player-hud #hud-hints .hud-kbd + .hud-kbd {
+    margin-left: -4px;
+}
+
+#player-overlay .hud-kbd svg {
+    display: block;
+}
+
+#player-hud #hud-hints .hud-hint-text {
+    margin-right: 0;
+    color: rgba(255, 255, 255, 0.58);
+}
+
+/* ==================== NEXT EPISODE UP-NEXT CARD ==================== */
+#next-ep-card {
+    position: absolute;
+    right: 72px;
+    bottom: 230px;
+    width: 444px;
+    padding: 24px 26px 24px 26px;
+    border-radius: 14px;
+    background: rgba(12, 14, 22, 0.95);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 22px 54px rgba(0, 0, 0, 0.85);
+    overflow: hidden;
+    z-index: 30;
+}
+
+#next-ep-card::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+    background: #e50914;
+}
+
+#next-ep-card .next-ep-label {
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 2px;
+    color: rgba(255, 255, 255, 0.56);
+    text-transform: uppercase;
+}
+
+#next-ep-card .next-ep-title {
+    margin-top: 8px;
+    font-size: 23px;
+    font-weight: 800;
+    line-height: 1.25;
+    color: #ffffff;
+}
+
+#next-ep-card .next-ep-count {
+    margin-top: 14px;
+    display: -webkit-flex;
+    display: flex;
+    -webkit-align-items: center;
+    align-items: center;
+    font-size: 16px;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.78);
+}
+
+#next-ep-card .next-ep-count strong {
+    color: #ffffff;
+    font-weight: 800;
+    margin: 0 4px;
+    font-variant-numeric: tabular-nums;
+}
+
+.next-ep-sep {
+    display: inline-block;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.34);
+    margin: 0 11px;
+}
+
+/* ==================== SLIDE-IN EDITORIAL DRAWER ==================== */
+#player-drawer {
+    position: absolute;
+    right: 0;
+    top: 0;
+    width: 540px;
+    height: 1080px;
+    background: rgba(10, 12, 18, 0.97);
+    border-left: 1px solid rgba(255, 255, 255, 0.10);
+    box-shadow: -32px 0 80px rgba(0, 0, 0, 0.88);
+    padding: 40px 34px 36px 34px;
+    z-index: 40;
+    overflow: hidden;
+    display: -webkit-flex;
+    display: flex;
+    -webkit-flex-direction: column;
+    flex-direction: column;
+}
+
+#player-drawer .drawer-header {
+    display: -webkit-flex;
+    display: flex;
+    -webkit-justify-content: space-between;
+    justify-content: space-between;
+    -webkit-align-items: center;
+    align-items: center;
+    padding-bottom: 20px;
+    margin-bottom: 22px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.10);
+    -webkit-flex-shrink: 0;
+    flex-shrink: 0;
+}
+
+#drawer-title {
+    font-size: 26px;
+    font-weight: 800;
+    letter-spacing: -0.3px;
+    color: #ffffff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 340px;
+}
+
+#player-drawer .drawer-hint {
+    display: -webkit-inline-flex;
+    display: inline-flex;
+    -webkit-align-items: center;
+    align-items: center;
+    font-size: 14px;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.56);
+    -webkit-flex-shrink: 0;
+    flex-shrink: 0;
+}
+
+/* Server Language Selector Row in VOD Drawer */
+#drawer-servers {
+    display: -webkit-flex;
+    display: flex;
+    -webkit-flex-wrap: wrap;
+    flex-wrap: wrap;
+    -webkit-align-items: center;
+    align-items: center;
+    margin: 0 -6px 12px -6px;
+    padding: 4px 6px 0 6px;
+    -webkit-flex-shrink: 0;
+    flex-shrink: 0;
+}
+
+#drawer-servers.empty {
+    display: none;
+}
+
+.drawer-srv-chip {
+    display: -webkit-inline-flex;
+    display: inline-flex;
+    -webkit-align-items: center;
+    align-items: center;
+    height: 42px;
+    padding: 0 16px;
+    margin-right: 10px;
+    margin-bottom: 10px;
+    border-radius: 21px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: rgba(255, 255, 255, 0.78);
+    font-size: 16px;
+    font-weight: 600;
+    white-space: nowrap;
+    -webkit-transition: -webkit-transform 130ms ease, background-color 130ms ease, color 130ms ease;
+    transition: transform 130ms ease, background-color 130ms ease, color 130ms ease;
+}
+
+.drawer-srv-chip.selected {
+    background: rgba(255, 255, 255, 0.14);
+    border-color: rgba(255, 255, 255, 0.24);
+    color: #ffffff;
+}
+
+.drawer-srv-chip.focused {
+    background: #ffffff;
+    border-color: #ffffff;
+    color: #090a0f;
+    -webkit-transform: scale(1.04);
+    transform: scale(1.04);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.60);
+}
+
+.drawer-active-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #e50914;
+    margin-right: 9px;
+    display: inline-block;
+    -webkit-flex-shrink: 0;
+    flex-shrink: 0;
+}
+
+/* Drawer Content List (Episodes Grid OR Channel Rows) */
+#drawer-list {
+    display: -webkit-flex;
+    display: flex;
+    -webkit-flex-wrap: wrap;
+    flex-wrap: wrap;
+    -webkit-align-content: flex-start;
+    align-content: flex-start;
+    -webkit-flex: 1;
+    flex: 1;
+    overflow: hidden;
+    margin: 0 -6px;
+    padding: 6px 6px 10px 6px;
+}
+
+#drawer-list.drawer-mode-live {
+    -webkit-flex-direction: column;
+    flex-direction: column;
+    -webkit-flex-wrap: nowrap;
+    flex-wrap: nowrap;
+}
+
+/* VOD 3-Column Episode Cards (optical width 471px; 149*3 + 11*2 = 469px) */
+.drawer-ep-btn {
+    position: relative;
+    width: 149px;
+    height: 54px;
+    margin-right: 11px;
+    margin-bottom: 12px;
+    padding: 0 14px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    color: rgba(255, 255, 255, 0.84);
+    font-size: 17px;
+    font-weight: 600;
+    display: -webkit-flex;
+    display: flex;
+    -webkit-align-items: center;
+    align-items: center;
+    -webkit-justify-content: center;
+    justify-content: center;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    -webkit-transition: -webkit-transform 130ms ease, background-color 130ms ease, color 130ms ease;
+    transition: transform 130ms ease, background-color 130ms ease, color 130ms ease;
+}
+
+.drawer-ep-btn:nth-child(3n) {
+    margin-right: 0;
+}
+
+.drawer-ep-btn.current {
+    background: rgba(229, 9, 20, 0.16);
+    border-color: rgba(229, 9, 20, 0.36);
+    color: #ffffff;
+    font-weight: 700;
+}
+
+.drawer-ep-rail {
+    position: absolute;
+    left: 0;
+    top: 10px;
+    bottom: 10px;
+    width: 3px;
+    border-radius: 0 2px 2px 0;
+    background: #e50914;
+}
+
+.drawer-ep-btn.focused {
+    background: #ffffff;
+    border-color: #ffffff;
+    color: #090a0f;
+    font-weight: 700;
+    -webkit-transform: scale(1.04);
+    transform: scale(1.04);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.65);
+    z-index: 2;
+}
+
+.drawer-ep-label {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+/* Live TV Channel Rows in Drawer */
+.drawer-ch-item {
+    width: 100%;
+    height: 58px;
+    min-height: 58px;
+    margin-bottom: 8px;
+    padding: 0 16px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    display: -webkit-flex;
+    display: flex;
+    -webkit-align-items: center;
+    align-items: center;
+    -webkit-justify-content: space-between;
+    justify-content: space-between;
+    color: rgba(255, 255, 255, 0.86);
+    font-size: 18px;
+    font-weight: 600;
+    -webkit-transition: -webkit-transform 130ms ease, background-color 130ms ease, color 130ms ease;
+    transition: transform 130ms ease, background-color 130ms ease, color 130ms ease;
+}
+
+.drawer-ch-item.current {
+    background: rgba(229, 9, 20, 0.14);
+    border-color: rgba(229, 9, 20, 0.34);
+    color: #ffffff;
+    font-weight: 700;
+}
+
+.drawer-ch-item.focused {
+    background: #ffffff;
+    border-color: #ffffff;
+    color: #090a0f;
+    font-weight: 700;
+    -webkit-transform: scale(1.02);
+    transform: scale(1.02);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+    z-index: 2;
+}
+
+.drawer-ch-left {
+    display: -webkit-flex;
+    display: flex;
+    -webkit-align-items: center;
+    align-items: center;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    max-width: 320px;
+}
+
+.drawer-ch-num {
+    color: rgba(255, 255, 255, 0.46);
+    font-size: 15px;
+    font-weight: 700;
+    width: 38px;
+    min-width: 38px;
+    font-variant-numeric: tabular-nums;
+}
+
+.drawer-ch-item.current .drawer-ch-num {
+    color: rgba(255, 255, 255, 0.78);
+}
+
+.drawer-ch-item.focused .drawer-ch-num {
+    color: rgba(9, 10, 15, 0.56);
+}
+
+.drawer-ch-fav {
+    display: -webkit-inline-flex;
+    display: inline-flex;
+    -webkit-align-items: center;
+    align-items: center;
+    color: #fbbf24;
+    margin-right: 8px;
+    -webkit-flex-shrink: 0;
+    flex-shrink: 0;
+}
+
+.drawer-ch-item.focused .drawer-ch-fav {
+    color: #d97706;
+}
+
+.drawer-ch-name {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.drawer-ch-right {
+    display: -webkit-flex;
+    display: flex;
+    -webkit-align-items: center;
+    align-items: center;
+    -webkit-flex-shrink: 0;
+    flex-shrink: 0;
+}
+
+.drawer-playing-pill {
+    display: -webkit-inline-flex;
+    display: inline-flex;
+    -webkit-align-items: center;
+    align-items: center;
+    height: 26px;
+    padding: 0 10px;
+    border-radius: 13px;
+    background: rgba(229, 9, 20, 0.20);
+    border: 1px solid rgba(229, 9, 20, 0.42);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.9px;
+    color: #ffffff;
+}
+
+.drawer-ch-item.focused .drawer-playing-pill {
+    background: rgba(9, 10, 15, 0.10);
+    border-color: rgba(9, 10, 15, 0.18);
+    color: #090a0f;
+}
+
+.drawer-live-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #e50914;
+    margin-right: 6px;
+    display: inline-block;
+}
+
+.drawer-ch-quality {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    color: rgba(255, 255, 255, 0.36);
+}
+
+.drawer-ch-item.focused .drawer-ch-quality {
+    color: rgba(9, 10, 15, 0.48);
+}

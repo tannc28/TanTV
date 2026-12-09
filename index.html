@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=1920, height=1080, initial-scale=1.0">
     <title>TanTV</title>
     <link rel="stylesheet" href="css/app.css">
+    <link rel="stylesheet" href="css/player.css">
     <script src="$WEBAPIS/webapis/webapis.js"></script>
 </head>
 <body>
@@ -17,7 +18,9 @@
     <div id="splash">
         <div class="splash-glow"></div>
         <div class="splash-logo-wrap">
-            <div class="splash-mark">T</div>
+            <div class="splash-mark">
+                <svg class="tp-ico tp-ico-brand-t" width="52" height="52" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true" focusable="false"><path d="M4.5 5.2C4.5 4.54 5.04 4 5.7 4h12.6c.66 0 1.2.54 1.2 1.2v2.4c0 .66-.54 1.2-1.2 1.2h-4.15v10c0 .66-.54 1.2-1.2 1.2h-1.9c-.66 0-1.2-.54-1.2-1.2v-10H5.7c-.66 0-1.2-.54-1.2-1.2V5.2z"></path></svg>
+            </div>
             <div class="splash-logo">TANTV</div>
         </div>
         <div class="splash-sub">PHIM CHIẾU RẠP · VIETSUB · THUYẾT MINH · LỒNG TIẾNG · TRUYỀN HÌNH</div>
@@ -29,7 +32,7 @@
         <!-- Left Flagship Collapsible Sidebar -->
         <aside id="sidebar">
             <div class="brand-box">
-                <div class="brand-mark">T</div>
+                <div id="sidebar-brand-mark" class="brand-mark"></div>
                 <div class="brand-text-wrap">
                     <div class="brand-name">TANTV</div>
                     <div class="brand-sub">CINEMA &amp; TV</div>
@@ -69,6 +72,7 @@
                 </div>
                 <div id="home-rows-viewport">
                     <div id="home-rows-track"></div>
+                    <div class="viewport-fade-bottom home-fade-bottom"></div>
                 </div>
             </section>
 
@@ -84,6 +88,7 @@
                 <div id="browse-grid-viewport">
                     <div id="browse-grid"></div>
                     <div id="browse-load-more" class="load-more-row"></div>
+                    <div class="viewport-fade-bottom"></div>
                 </div>
             </section>
 
@@ -92,9 +97,7 @@
                 <div class="search-layout">
                     <div class="search-left">
                         <div class="search-input-box">
-                            <span class="search-icon">
-                                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><line x1="20" y1="20" x2="16.2" y2="16.2"></line></svg>
-                            </span>
+                            <span id="search-icon" class="search-icon"></span>
                             <span id="search-query-text" class="placeholder">Nhập tên phim cần tìm...</span>
                         </div>
                         <div id="search-keyboard"></div>
@@ -105,6 +108,7 @@
                         <div id="search-status" class="search-status">Gõ tên phim (có dấu hoặc không dấu) để tìm ngay</div>
                         <div id="search-results-viewport">
                             <div id="search-results-grid"></div>
+                            <div class="viewport-fade-bottom"></div>
                         </div>
                     </div>
                 </div>
@@ -119,6 +123,7 @@
                 <div id="mylist-tabs" class="filter-bar"></div>
                 <div id="mylist-viewport">
                     <div id="mylist-grid"></div>
+                    <div class="viewport-fade-bottom"></div>
                 </div>
             </section>
 
@@ -134,6 +139,7 @@
                 <div id="livetv-groups" class="filter-bar"></div>
                 <div id="livetv-viewport">
                     <div id="livetv-grid"></div>
+                    <div class="viewport-fade-bottom livetv-fade-bottom"></div>
                 </div>
             </section>
         </main>
@@ -156,8 +162,7 @@
                     </div>
                     <div class="detail-info">
                         <div class="detail-eyebrow">
-                            <span class="brand-pill">TANTV</span>
-                            <span id="detail-status-badge" class="eyebrow-tag"></span>
+                            <span id="detail-status-badge" class="detail-eyebrow-tag"></span>
                         </div>
                         <h1 id="detail-title"></h1>
                         <div id="detail-origin" class="detail-origin"></div>
@@ -171,7 +176,7 @@
 
                 <!-- Server / Language Switcher (Vietsub / Thuyết Minh / Lồng Tiếng) -->
                 <div id="detail-servers-section" class="detail-section hidden">
-                    <div class="section-label">Chọn nguồn phát (Vietsub · Thuyết Minh · Lồng Tiếng)</div>
+                    <div class="section-label">Chọn nguồn phát</div>
                     <div id="detail-servers" class="chip-row"></div>
                 </div>
 
@@ -191,6 +196,7 @@
                 </div>
             </div>
         </div>
+        <div class="viewport-fade-bottom detail-fade-bottom"></div>
     </div>
 
     <!-- VIEW 7: FULLSCREEN PLAYER HUD -->
@@ -204,7 +210,7 @@
         <div id="next-ep-card" class="hidden">
             <div class="next-ep-label">TẬP TIẾP THEO</div>
             <div id="next-ep-title" class="next-ep-title"></div>
-            <div id="next-ep-countdown" class="next-ep-count">Tự phát sau 8s · Bấm OK để xem ngay</div>
+            <div id="next-ep-countdown" class="next-ep-count"></div>
         </div>
 
         <!-- In-Player Episode / Server / Channel Quick Drawer -->
@@ -239,12 +245,7 @@
                     <span id="hud-time-dur">00:00</span>
                 </div>
                 <div id="hud-controls"></div>
-                <div id="hud-hints" class="hud-hints">
-                    <span>◀ ▶ Tua 15 giây</span>
-                    <span>OK Tạm dừng / Phát</span>
-                    <span>▼ Điều khiển &amp; Đổi Thuyết Minh / Tập</span>
-                    <span>BACK Thoát</span>
-                </div>
+                <div id="hud-hints" class="hud-hints"></div>
             </div>
         </div>
     </div>
@@ -264,6 +265,7 @@
 
     <!-- Scripts (Pure ES5, zero build step needed) -->
     <script src="js/storage.js"></script>
+    <script src="js/icons.js"></script>
     <script src="js/api.js"></script>
     <script src="js/iptv.js"></script>
     <script src="js/recommend.js"></script>

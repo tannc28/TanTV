@@ -15,24 +15,17 @@
         }, 3200);
     };
 
-    // ==================== INLINE SVG ICONS (Crisp on Tizen 3.0 WebKit) ====================
-    var ICONS = {
-        search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><line x1="20" y1="20" x2="16.2" y2="16.2"></line></svg>',
-        home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"></path><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"></path></svg>',
-        film: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="18" rx="2.5"></rect><line x1="7" y1="3" x2="7" y2="21"></line><line x1="17" y1="3" x2="17" y2="21"></line><line x1="2" y1="9" x2="7" y2="9"></line><line x1="2" y1="15" x2="7" y2="15"></line><line x1="17" y1="9" x2="22" y2="9"></line><line x1="17" y1="15" x2="22" y2="15"></line></svg>',
-        series: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="14" rx="2.5"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="18" x2="12" y2="21"></line></svg>',
-        mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"></rect><path d="M5 10a7 7 0 0 0 14 0"></path><line x1="12" y1="17" x2="12" y2="21"></line><line x1="8" y1="21" x2="16" y2="21"></line></svg>',
-        anime: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.1 8.3 22 9.3 17 14.1 18.2 21 12 17.7 5.8 21 7 14.1 2 9.3 8.9 8.3 12 2"></polygon></svg>',
-        livetv: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"></path><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"></path><circle cx="12" cy="12" r="2.2" fill="currentColor"></circle><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"></path><path d="M19.1 4.9C23 8.8 23 15.2 19.1 19.1"></path></svg>',
-        mylist: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21.2l7.8-7.7 1-1.1a5.5 5.5 0 0 0 0-7.8z"></path></svg>',
-        play: '<svg viewBox="0 0 24 24" fill="currentColor"><polygon points="6,4 20,12 6,20"></polygon></svg>',
-        info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>',
-        plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>',
-        check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>',
-        back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>',
-        refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.5 15a9 9 0 1 1-2.1-9.4L23 10"></path></svg>',
-        trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path></svg>'
-    };
+    // ==================== UNIFIED ICON HELPER (window.TPIcons) ====================
+    function ico(name, size, cls) {
+        if (window.TPIcons && typeof window.TPIcons.svg === 'function') {
+            return window.TPIcons.svg(name, size || 22, cls);
+        }
+        return '';
+    }
+
+    function stripStars(s) {
+        return String(s || '').replace(/\u2605|\u2606/g, '').replace(/\s+/g, ' ').trim();
+    }
 
     // ==================== HELPERS ====================
     function esc(s) {
@@ -124,7 +117,7 @@
         var flags = TPApi.parseLangFlags(langStr);
         var out = '';
         for (var i = 0; i < flags.list.length; i++) {
-            out += '<span class="lang-flag flag-' + flags.list[i].cls + '">' + flags.list[i].label + '</span>';
+            out += '<span class="lang-flag"><span class="lang-dot dot-' + flags.list[i].cls + '"></span>' + esc(flags.list[i].label) + '</span>';
         }
         return out;
     }
@@ -186,7 +179,7 @@
         if (movie.matchPct) {
             ratingHtml = '<span class="mini-rating mini-match">' + movie.matchPct + '%</span>';
         } else if (score > 0) {
-            ratingHtml = '<span class="mini-rating">★ ' + score.toFixed(1) + '</span>';
+            ratingHtml = '<span class="mini-rating"><span class="mini-star-ico">' + ico('star-filled', 11) + '</span><span>' + score.toFixed(1) + '</span></span>';
         }
 
         var epLine = movie.epName || movie.episode_current || (movie.year ? String(movie.year) : '');
@@ -303,9 +296,11 @@
         var logoImgHtml = ch.logo ? ('<img class="channel-logo-img" data-src="' + esc(ch.logo) + '" alt="">') : '';
         var tricolorHtml = brand.isVtv ? '<div class="vtv-tricolor"><span class="vtv-c-r"></span><span class="vtv-c-g"></span><span class="vtv-c-b"></span></div>' : '';
 
+        var chNum = ch.num ? (ch.num < 10 ? ('0' + ch.num) : String(ch.num)) : '';
+
         return '<div class="channel-card' + (isActiveCh ? ' active-ch' : '') + (focused ? ' focused' : '') + '">' +
             '<div class="channel-accent-bar" style="background:' + esc(brand.accent) + ';"></div>' +
-            (isFav ? '<div class="channel-fav-star">★</div>' : '') +
+            (isFav ? ('<div class="channel-fav-star">' + ico('star-filled', 15) + '</div>') : '') +
             '<div class="channel-logo-box ' + brand.brandCls + '"' + brand.customBoxStyle + '>' +
                 '<div class="channel-logo-fallback">' + esc(ch.initials || 'TV') + '</div>' +
                 logoImgHtml +
@@ -313,8 +308,8 @@
             '</div>' +
             '<div class="channel-info">' +
                 '<div class="channel-top-row">' +
-                    '<span class="channel-num">#' + (ch.num || '') + '</span>' +
-                    '<span class="live-dot-badge">● LIVE</span>' +
+                    '<span class="channel-num">#' + chNum + '</span>' +
+                    '<span class="channel-live-dot"></span>' +
                     (hasHD ? ('<span class="channel-hd-badge">' + hdText + '</span>') : '') +
                     (isActiveCh ? '<span class="channel-active-pill">VỪA XEM</span>' : '') +
                 '</div>' +
@@ -373,10 +368,10 @@
         ['U', 'V', 'W', 'X', 'Y', 'Z', '0', '1', '2', '3'],
         ['4', '5', '6', '7', '8', '9'],
         [
-            { key: 'SPACE', label: 'Cách', wide: true, action: true },
-            { key: 'BACK', label: '⌫ Xóa', wide: true, action: true },
-            { key: 'CLEAR', label: 'Xóa hết', wide: true, action: true },
-            { key: 'SEARCH', label: 'Tìm ngay', wide: true, action: true }
+            { key: 'SPACE', label: 'Cách', ico: 'space', wide: true, action: true },
+            { key: 'BACK', label: 'Xóa', ico: 'backspace', wide: true, action: true },
+            { key: 'CLEAR', label: 'Xóa hết', ico: 'trash', wide: true, action: true },
+            { key: 'SEARCH', label: 'Tìm', ico: 'search', wide: true, action: true }
         ]
     ];
 
@@ -515,6 +510,10 @@
     function renderSidebar() {
         var sidebar = document.getElementById('sidebar');
         sidebar.className = (state.focusArea === 'sidebar') ? 'expanded' : '';
+        var brandMark = document.getElementById('sidebar-brand-mark');
+        if (brandMark && !brandMark.firstChild) {
+            brandMark.innerHTML = ico('brand-t', 24);
+        }
         var list = document.getElementById('nav-list');
         var html = '';
         for (var i = 0; i < NAV_ITEMS.length; i++) {
@@ -523,7 +522,8 @@
                 (i === state.activeNavIdx ? ' active' : '') +
                 (state.focusArea === 'sidebar' && i === state.sidebarFocusIdx ? ' focused' : '');
             html += '<div class="' + cls + '">' +
-                '<span class="nav-icon">' + (ICONS[item.iconKey] || '') + '</span>' +
+                '<span class="nav-rail"></span>' +
+                '<span class="nav-icon">' + ico(item.iconKey, 23) + '</span>' +
                 '<span class="nav-label">' + esc(item.label) + '</span>' +
             '</div>';
         }
@@ -680,12 +680,10 @@
                     showProgress: !!row.showProgress
                 });
             }
-            var badgeCls = 'row-badge' + (row.badgeHot ? ' badge-hot' : '');
             html += '<div class="movie-row" id="home-row-' + r + '">' +
                 '<div class="row-header">' +
-                    '<div class="row-accent-bar"></div>' +
                     '<div class="row-title">' + esc(row.title) + '</div>' +
-                    (row.badge ? ('<div class="' + badgeCls + '">' + esc(row.badge) + '</div>') : '') +
+                    (row.badge ? ('<div class="row-subtitle">' + esc(row.badge) + '</div>') : '') +
                 '</div>' +
                 '<div class="row-cards-viewport">' +
                     '<div class="row-cards-track" id="home-row-track-' + r + '">' + cardsHtml + '</div>' +
@@ -752,7 +750,7 @@
         }
         var score = TPApi.getTmdbScore(movie);
         if (score > 0) {
-            metaParts.push('<span class="meta-item meta-rating">★ ' + score.toFixed(1) + ' TMDB</span>');
+            metaParts.push('<span class="meta-item meta-rating-clean"><span class="meta-star-ico">' + ico('star-filled', 15) + '</span><span>' + score.toFixed(1) + '</span></span>');
         }
         if (movie.year) metaParts.push('<span class="meta-item">' + esc(movie.year) + '</span>');
         if (movie.quality) metaParts.push('<span class="meta-item meta-hd">' + esc(movie.quality) + '</span>');
@@ -769,7 +767,7 @@
         if (Array.isArray(movie.country)) {
             for (i = 0; i < movie.country.length; i++) if (movie.country[i].name) catNames.push(movie.country[i].name);
         }
-        document.getElementById('hero-cats').textContent = catNames.join('  •  ');
+        document.getElementById('hero-cats').textContent = catNames.join('  ·  ');
 
         renderHeroButtons();
     }
@@ -789,7 +787,7 @@
         for (var i = 0; i < btns.length; i++) {
             var isFoc = (state.focusArea === 'home' && state.homeZone === 'hero' && state.homeHeroBtnIdx === i);
             html += '<div class="btn' + (btns[i].primary ? ' btn-primary' : '') + (isFoc ? ' focused' : '') + '">' +
-                '<span class="btn-ico">' + ICONS[btns[i].ico] + '</span>' +
+                '<span class="btn-ico">' + ico(btns[i].ico, 20) + '</span>' +
                 '<span>' + esc(btns[i].label) + '</span>' +
             '</div>';
         }
@@ -825,8 +823,8 @@
         if (state.homeColIdx >= row.items.length) state.homeColIdx = row.items.length - 1;
         if (state.homeColIdx < 0) state.homeColIdx = 0;
 
-        // Vertical scroll: 396px row height + 12px margin = 408px
-        var rowY = -(state.homeRowIdx * 408);
+        // Vertical scroll: 378px row height + 14px margin = 392px
+        var rowY = -(state.homeRowIdx * 392);
         setTranslate(rowsTrack, 0, rowY);
 
         var cardTrack = document.getElementById('home-row-track-' + state.homeRowIdx);
@@ -838,7 +836,7 @@
                     cards[state.homeColIdx].parentNode.className += ' top10-focused';
                 }
             }
-            var stride = row.top10 ? 314 : 236;
+            var stride = row.top10 ? 304 : 226;
             var visibleCols = row.top10 ? 5 : 7;
             var maxOffset = Math.max(0, (row.items.length - visibleCols) * stride);
             var targetX = Math.max(0, (state.homeColIdx - 1) * stride);
@@ -977,8 +975,14 @@
         if (!el) return;
         var html = '';
         for (var i = 0; i < list.length; i++) {
-            var cls = 'chip' + (i === activeIdx ? ' selected' : '') + (focused && i === activeIdx ? ' focused' : '');
-            html += '<div class="' + cls + '">' + esc(list[i].label) + '</div>';
+            var isSel = (i === activeIdx);
+            var isNonDefault = (isSel && i > 0);
+            var cls = 'chip' +
+                (isSel ? ' selected' : '') +
+                (isNonDefault ? ' filter-active' : '') +
+                (focused && isSel ? ' focused' : '');
+            var dotHtml = isNonDefault ? '<span class="chip-active-dot"></span>' : '';
+            html += '<div class="' + cls + '">' + dotHtml + '<span>' + esc(list[i].label) + '</span></div>';
         }
         el.innerHTML = html;
     }
@@ -1052,7 +1056,9 @@
         if (lm) {
             if (state.browseItems.length > 0 && state.browseHasMore) {
                 var lmCls = 'btn' + (isActive && state.browseZone === 'loadmore' ? ' btn-primary focused' : '');
-                lm.innerHTML = '<div class="' + lmCls + '">' + (state.browseLoading ? 'Đang tải thêm...' : '+ Tải thêm phim') + '</div>';
+                lm.innerHTML = '<div class="' + lmCls + '">' +
+                    (state.browseLoading ? '<span>Đang tải thêm...</span>' : ('<span class="btn-ico">' + ico('plus', 18) + '</span><span>Tải thêm phim</span>')) +
+                '</div>';
             } else {
                 lm.innerHTML = '';
             }
@@ -1062,8 +1068,8 @@
         var row = Math.floor(state.browseGridIdx / cols);
         var scrollRow = (state.browseZone === 'loadmore') ? Math.max(0, Math.ceil(state.browseItems.length / cols) - 2) : Math.max(0, row);
         if (state.browseZone === 'lang' || state.browseZone === 'country' || state.browseZone === 'cat') scrollRow = 0;
-        setTranslate(grid, 0, -(scrollRow * 354));
-        if (lm) setTranslate(lm, 0, -(scrollRow * 354));
+        setTranslate(grid, 0, -(scrollRow * 348));
+        if (lm) setTranslate(lm, 0, -(scrollRow * 348));
         activateLazyRange(grid, 'img.card-poster', scrollRow * cols, (scrollRow + 3) * cols);
 
         if (isActive && state.browseZone === 'grid' && state.browseItems[state.browseGridIdx]) {
@@ -1219,10 +1225,14 @@
 
     function renderSearchAll() {
         var isActive = (state.focusArea === 'search');
+        var searchIco = document.getElementById('search-icon');
+        if (searchIco && !searchIco.firstChild) {
+            searchIco.innerHTML = ico('search', 22);
+        }
         var qEl = document.getElementById('search-query-text');
         if (qEl) {
             if (state.searchQuery) {
-                qEl.textContent = state.searchQuery + '_';
+                qEl.innerHTML = esc(state.searchQuery) + '<span class="search-caret"></span>';
                 qEl.className = '';
             } else {
                 qEl.textContent = 'Nhập tên phim cần tìm...';
@@ -1233,14 +1243,17 @@
         var kbEl = document.getElementById('search-keyboard');
         var kbHtml = '';
         for (var r = 0; r < KB_ROWS.length; r++) {
-            kbHtml += '<div class="kb-row">';
+            var isActionRow = (r === KB_ROWS.length - 1);
+            kbHtml += '<div class="kb-row' + (isActionRow ? ' kb-row-actions' : '') + '">';
             for (var c = 0; c < KB_ROWS[r].length; c++) {
                 var cell = KB_ROWS[r][c];
                 var label = (typeof cell === 'string') ? cell : cell.label;
                 var wide = (typeof cell === 'object' && cell.wide);
                 var act = (typeof cell === 'object' && cell.action);
+                var icoKey = (typeof cell === 'object' && cell.ico) ? cell.ico : '';
                 var foc = isActive && state.searchZone === 'keyboard' && state.kbRow === r && state.kbCol === c;
-                kbHtml += '<div class="kb-key' + (wide ? ' wide' : '') + (act ? ' action' : '') + (foc ? ' focused' : '') + '">' + esc(label) + '</div>';
+                var inner = icoKey ? ('<span class="kb-ico">' + ico(icoKey, 17) + '</span><span>' + esc(label) + '</span>') : esc(label);
+                kbHtml += '<div class="kb-key' + (wide ? ' wide' : '') + (act ? ' action' : '') + (foc ? ' focused' : '') + '">' + inner + '</div>';
             }
             kbHtml += '</div>';
         }
@@ -1262,7 +1275,7 @@
         }
         var resRow = Math.floor(state.searchResultIdx / 4);
         var scrollRow = (state.searchZone === 'results' && resRow >= 2) ? (resRow - 1) : 0;
-        setTranslate(grid, 0, -(scrollRow * 368));
+        setTranslate(grid, 0, -(scrollRow * 364));
         activateLazyRange(grid, 'img.card-poster', scrollRow * 4, (scrollRow + 3) * 4);
 
         if (isActive && state.searchZone === 'results' && state.searchResults[state.searchResultIdx]) {
@@ -1399,7 +1412,7 @@
         var sub = document.getElementById('livetv-subtitle');
         if (sub) {
             if (state.liveAllChannels.length > 0) {
-                sub.textContent = state.liveFiltered.length + ' kênh · Nhóm: ' + grp.label + ' · OK xem ngay · Phím Đỏ/Vàng lưu kênh ★';
+                sub.textContent = state.liveFiltered.length + ' kênh · Nhóm: ' + stripStars(grp.label) + ' · OK xem ngay · Phím Đỏ/Vàng lưu yêu thích';
             } else {
                 sub.textContent = 'Không tải được danh sách kênh truyền hình';
             }
@@ -1432,8 +1445,12 @@
         if (grpEl) {
             var gHtml = '';
             for (var i = 0; i < TPIptv.GROUPS.length; i++) {
-                var cls = 'chip' + (i === state.liveGroupIdx ? ' selected' : '') + (isActive && state.liveZone === 'groups' && i === state.liveGroupIdx ? ' focused' : '');
-                gHtml += '<div class="' + cls + '">' + esc(TPIptv.GROUPS[i].label) + '</div>';
+                var grp = TPIptv.GROUPS[i];
+                var cleanLbl = stripStars(grp.label);
+                var isSel = (i === state.liveGroupIdx);
+                var cls = 'chip' + (isSel ? ' selected' : '') + (isSel && i > 0 ? ' filter-active' : '') + (isActive && state.liveZone === 'groups' && isSel ? ' focused' : '');
+                var prefix = (grp.id === 'fav') ? ('<span class="chip-ico chip-ico-star">' + ico('star-filled', 15) + '</span>') : ((isSel && i > 0) ? '<span class="chip-active-dot"></span>' : '');
+                gHtml += '<div class="' + cls + '">' + prefix + '<span>' + esc(cleanLbl) + '</span></div>';
             }
             grpEl.innerHTML = gHtml;
         }
@@ -1448,12 +1465,12 @@
                 (isActive && state.liveZone === 'grid' && k === state.liveGridIdx ? ' focused' : '');
         }
 
-        // 5 columns, row height 172px (152 + 20)
+        // 5 columns, row height 170px (152 + 18), 5 full rows visible
         var cols = 5;
         var row = Math.floor(state.liveGridIdx / cols);
-        var scrollRow = (state.liveZone === 'grid' && row >= 3) ? (row - 2) : 0;
-        setTranslate(grid, 0, -(scrollRow * 172));
-        activateLazyRange(grid, 'img.channel-logo-img', scrollRow * cols, (scrollRow + 5) * cols);
+        var scrollRow = (state.liveZone === 'grid' && row >= 4) ? (row - 3) : 0;
+        setTranslate(grid, 0, -(scrollRow * 170));
+        activateLazyRange(grid, 'img.channel-logo-img', scrollRow * cols, (scrollRow + 6) * cols);
     }
 
     function renderLiveTV() {
@@ -1502,7 +1519,7 @@
             var fCh = state.liveFiltered[state.liveGridIdx];
             if (fCh) {
                 var added = TPStorage.toggleFavChannel(fCh);
-                TPToast(added ? ('Đã lưu kênh ★ ' + fCh.name) : ('Đã bỏ lưu kênh ' + fCh.name));
+                TPToast(added ? ('Đã lưu kênh yêu thích: ' + fCh.name) : ('Đã bỏ lưu kênh: ' + fCh.name));
                 applyLiveGroupFilter();
                 renderLiveTVGridDOM();
                 updateLiveTVFocus();
@@ -1552,7 +1569,7 @@
             }
             html += '<div class="setting-card' + (foc ? ' focused' : '') + '">' +
                 '<div class="setting-left">' +
-                    '<div class="setting-icon-box ' + (item.iconCls || '') + '">' + (ICONS[item.iconKey] || '') + '</div>' +
+                    '<div class="setting-icon-box ' + (item.iconCls || '') + '">' + ico(item.iconKey, 25) + '</div>' +
                     '<div>' +
                         '<div class="setting-title">' + esc(item.title) + '</div>' +
                         '<div class="setting-desc">' + esc(item.desc) + '</div>' +
@@ -1593,7 +1610,7 @@
         var sumEl = document.getElementById('mylist-taste-summary');
         if (sumEl) {
             var bootMode = TPStorage.getSetting('startInLiveTV', false) ? 'Khởi động: Truyền hình' : 'Khởi động: Trang chủ';
-            sumEl.textContent = bootMode + '  •  ' + TPRecommend.describeTaste();
+            sumEl.textContent = bootMode + '  ·  ' + TPRecommend.describeTaste();
         }
 
         var tabsEl = document.getElementById('mylist-tabs');
@@ -1623,7 +1640,7 @@
         if (state.myListGridIdx >= state.myListItems.length) state.myListGridIdx = Math.max(0, state.myListItems.length - 1);
 
         if (!state.myListItems.length) {
-            var emptyText = tab.id === 'favs' ? 'Bạn chưa lưu phim yêu thích nào. Hãy mở 1 phim và bấm "+ Danh sách".' :
+            var emptyText = tab.id === 'favs' ? 'Bạn chưa lưu phim yêu thích nào. Hãy mở 1 phim và bấm "Danh sách".' :
                             (tab.id === 'history' ? 'Bạn chưa xem phim nào trên TanTV.' : 'Bạn chưa lưu kênh Truyền hình yêu thích nào.');
             grid.innerHTML = '<div class="empty-state">' + emptyText + '</div>';
             setTranslate(grid, 0, 0);
@@ -1643,9 +1660,9 @@
         grid.innerHTML = html;
 
         var cols = isChannels ? 5 : 7;
-        var rowH = isChannels ? 172 : 354;
+        var rowH = isChannels ? 170 : 348;
         var row = Math.floor(state.myListGridIdx / cols);
-        var scrollRow = (state.myListZone === 'grid' && row > 0) ? (isChannels ? Math.max(0, row - 2) : row) : 0;
+        var scrollRow = (state.myListZone === 'grid' && row > 0) ? (isChannels ? Math.max(0, row - 3) : row) : 0;
         setTranslate(grid, 0, -(scrollRow * rowH));
         activateLazyRange(grid, isChannels ? 'img.channel-logo-img' : 'img.card-poster', scrollRow * cols, (scrollRow + 4) * cols);
 
@@ -1915,7 +1932,7 @@
 
         var meta = [];
         var score = TPApi.getTmdbScore(m);
-        if (score > 0) meta.push('<span class="meta-item meta-rating">★ ' + score.toFixed(1) + ' TMDB</span>');
+        if (score > 0) meta.push('<span class="meta-item meta-rating-clean"><span class="meta-star-ico">' + ico('star-filled', 15) + '</span><span>' + score.toFixed(1) + '</span></span>');
         if (m.year) meta.push('<span class="meta-item">' + esc(m.year) + '</span>');
         if (m.time) meta.push('<span class="meta-item">' + esc(m.time) + '</span>');
         if (m.quality) meta.push('<span class="meta-item meta-hd">' + esc(m.quality) + '</span>');
@@ -1934,7 +1951,7 @@
         var castParts = [];
         if (m.director && m.director.length && m.director[0]) castParts.push('Đạo diễn: ' + m.director.slice(0, 2).join(', '));
         if (m.actor && m.actor.length && m.actor[0]) castParts.push('Diễn viên: ' + m.actor.slice(0, 5).join(', '));
-        document.getElementById('detail-cast').textContent = castParts.join('  •  ');
+        document.getElementById('detail-cast').textContent = castParts.join('  ·  ');
 
         var prog = TPStorage.getProgress(m.slug);
         var playLbl = (prog && prog.timeMs > 10000) ?
@@ -1950,19 +1967,23 @@
         for (var a = 0; a < actions.length; a++) {
             var aFoc = (state.detailZone === 'actions' && state.detailActionIdx === a);
             actHtml += '<div class="btn' + (actions[a].primary ? ' btn-primary' : '') + (aFoc ? ' focused' : '') + '">' +
-                '<span class="btn-ico">' + ICONS[actions[a].ico] + '</span>' +
+                '<span class="btn-ico">' + ico(actions[a].ico, 20) + '</span>' +
                 '<span>' + esc(actions[a].label) + '</span>' +
             '</div>';
         }
         document.getElementById('detail-actions').innerHTML = actHtml;
 
+        // Smart Single-Episode Collapse: hide redundant 1-server / 1-episode pickers for feature films
+        var showServers = state.detailServers.length > 1;
         var srvSec = document.getElementById('detail-servers-section');
-        if (state.detailServers.length > 0) {
+        if (showServers) {
             srvSec.className = 'detail-section';
             var sHtml = '';
             for (var si = 0; si < state.detailServers.length; si++) {
-                var sCls = 'chip' + (si === state.detailServerIdx ? ' selected' : '') + (state.detailZone === 'servers' && si === state.detailServerIdx ? ' focused' : '');
-                sHtml += '<div class="' + sCls + '">' + esc(state.detailServers[si].name) + ' (' + state.detailServers[si].episodes.length + ' tập)</div>';
+                var isSrvSel = (si === state.detailServerIdx);
+                var sCls = 'chip' + (isSrvSel ? ' selected filter-active' : '') + (state.detailZone === 'servers' && isSrvSel ? ' focused' : '');
+                var sDot = isSrvSel ? '<span class="chip-active-dot"></span>' : '';
+                sHtml += '<div class="' + sCls + '">' + sDot + '<span>' + esc(state.detailServers[si].name) + ' (' + state.detailServers[si].episodes.length + ' tập)</span></div>';
             }
             document.getElementById('detail-servers').innerHTML = sHtml;
         } else {
@@ -1972,7 +1993,8 @@
         var epSec = document.getElementById('detail-episodes-section');
         var curSrv = state.detailServers[state.detailServerIdx];
         var eps = curSrv ? curSrv.episodes : [];
-        if (eps.length > 0) {
+        var showEpisodes = eps.length > 1;
+        if (showEpisodes) {
             epSec.className = 'detail-section';
             document.getElementById('detail-episodes-label').textContent = 'Danh sách tập (' + eps.length + ')';
             var ranges = getDetailEpRanges();
@@ -1994,7 +2016,7 @@
             for (var ei = activeRange.start; ei < activeRange.end; ei++) {
                 var isCur = prog && prog.epSlug === eps[ei].slug;
                 var eCls = 'ep-btn' + (isCur ? ' current' : '') + (state.detailZone === 'episodes' && state.detailEpIdx === ei ? ' focused' : '');
-                eHtml += '<div class="' + eCls + '">' + esc(eps[ei].name) + '</div>';
+                eHtml += '<div class="' + eCls + '">' + (isCur ? '<span class="ep-btn-rail"></span>' : '') + '<span>' + esc(eps[ei].name) + '</span></div>';
             }
             document.getElementById('detail-episodes-grid').innerHTML = eHtml;
         } else {
@@ -2014,10 +2036,10 @@
         }
 
         var scrollY = 0;
-        if (state.detailZone === 'servers') scrollY = -120;
-        else if (state.detailZone === 'epRanges') scrollY = -260;
-        else if (state.detailZone === 'episodes') scrollY = -360;
-        else if (state.detailZone === 'similar') scrollY = -620;
+        if (state.detailZone === 'servers') scrollY = -100;
+        else if (state.detailZone === 'epRanges') scrollY = -200;
+        else if (state.detailZone === 'episodes') scrollY = -300;
+        else if (state.detailZone === 'similar') scrollY = (showServers || showEpisodes) ? -480 : 0;
         setTranslate(document.getElementById('detail-inner'), 0, scrollY);
     }
 
@@ -2039,6 +2061,8 @@
         }
         var curSrv = state.detailServers[state.detailServerIdx];
         var eps = curSrv ? curSrv.episodes : [];
+        var showServers = state.detailServers.length > 1;
+        var showEpisodes = eps.length > 1;
         var ranges = getDetailEpRanges();
         var activeRange = ranges[state.detailEpRangeIdx] || { start: 0, end: eps.length };
         var epCols = 12;
@@ -2047,8 +2071,11 @@
             if (code === 37 && state.detailActionIdx > 0) { state.detailActionIdx--; renderDetail(); }
             else if (code === 39 && state.detailActionIdx < 2) { state.detailActionIdx++; renderDetail(); }
             else if (code === 40) {
-                if (state.detailServers.length > 0) state.detailZone = 'servers';
-                else if (state.detailSimilar.length > 0) state.detailZone = 'similar';
+                if (showServers) state.detailZone = 'servers';
+                else if (showEpisodes) {
+                    state.detailZone = (ranges.length > 1) ? 'epRanges' : 'episodes';
+                    state.detailEpIdx = activeRange.start;
+                } else if (state.detailSimilar.length > 0) state.detailZone = 'similar';
                 renderDetail();
             } else if (code === 13) {
                 if (state.detailActionIdx === 0) {
@@ -2075,12 +2102,13 @@
             } else if (code === 38) {
                 state.detailZone = 'actions'; renderDetail();
             } else if (code === 40) {
-                if (ranges.length > 1) state.detailZone = 'epRanges';
-                else if (eps.length > 0) { state.detailZone = 'episodes'; state.detailEpIdx = activeRange.start; }
+                if (showEpisodes && ranges.length > 1) state.detailZone = 'epRanges';
+                else if (showEpisodes) { state.detailZone = 'episodes'; state.detailEpIdx = activeRange.start; }
                 else if (state.detailSimilar.length > 0) state.detailZone = 'similar';
                 renderDetail();
             } else if (code === 13) {
-                if (eps.length > 0) { state.detailZone = 'episodes'; state.detailEpIdx = activeRange.start; renderDetail(); }
+                if (showEpisodes) { state.detailZone = 'episodes'; state.detailEpIdx = activeRange.start; renderDetail(); }
+                else { launchDetailPlayback(state.detailServerIdx, 0, 0); }
             }
             return;
         }
@@ -2091,7 +2119,7 @@
             } else if (code === 39 && state.detailEpRangeIdx + 1 < ranges.length) {
                 state.detailEpRangeIdx++; state.detailEpIdx = ranges[state.detailEpRangeIdx].start; renderDetail();
             } else if (code === 38) {
-                state.detailZone = 'servers'; renderDetail();
+                state.detailZone = showServers ? 'servers' : 'actions'; renderDetail();
             } else if (code === 40 || code === 13) {
                 state.detailZone = 'episodes';
                 state.detailEpIdx = ranges[state.detailEpRangeIdx].start;
@@ -2107,7 +2135,7 @@
                 state.detailEpIdx++; renderDetail();
             } else if (code === 38) {
                 if (state.detailEpIdx - epCols >= activeRange.start) { state.detailEpIdx -= epCols; renderDetail(); }
-                else { state.detailZone = (ranges.length > 1) ? 'epRanges' : 'servers'; renderDetail(); }
+                else { state.detailZone = (ranges.length > 1) ? 'epRanges' : (showServers ? 'servers' : 'actions'); renderDetail(); }
             } else if (code === 40) {
                 if (state.detailEpIdx + epCols < activeRange.end) { state.detailEpIdx += epCols; renderDetail(); }
                 else if (state.detailSimilar.length > 0) { state.detailZone = 'similar'; state.detailSimilarIdx = 0; renderDetail(); }
@@ -2121,8 +2149,8 @@
             if (code === 37 && state.detailSimilarIdx > 0) { state.detailSimilarIdx--; renderDetail(); }
             else if (code === 39 && state.detailSimilarIdx + 1 < state.detailSimilar.length) { state.detailSimilarIdx++; renderDetail(); }
             else if (code === 38) {
-                if (eps.length > 0) state.detailZone = 'episodes';
-                else if (state.detailServers.length > 0) state.detailZone = 'servers';
+                if (showEpisodes) state.detailZone = 'episodes';
+                else if (showServers) state.detailZone = 'servers';
                 else state.detailZone = 'actions';
                 renderDetail();
             } else if (code === 13) {
@@ -2333,6 +2361,10 @@
 
     function bootstrap() {
         registerTizenKeys();
+        var brandMarkEl = document.getElementById('sidebar-brand-mark');
+        if (brandMarkEl) brandMarkEl.innerHTML = ico('brand-t', 24);
+        var searchIcoEl = document.getElementById('search-icon');
+        if (searchIcoEl) searchIcoEl.innerHTML = ico('search', 22);
         updateClocks();
         setInterval(updateClocks, 15000);
 

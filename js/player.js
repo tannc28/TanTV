@@ -49,6 +49,45 @@ var TPPlayer = (function () {
     var html5El = null;
     var playToken = 0;
 
+    /* Minimal inline geometric SVG fallbacks in case window.TPIcons is unavailable */
+    var FALLBACK_ICONS = {
+        play: { fill: true, body: '<path d="M7.2 4.86C6.45 4.42 5.5 4.96 5.5 5.83v12.34c0 .87.95 1.41 1.7.97l10.65-6.17c.75-.43.75-1.51 0-1.94L7.2 4.86z"></path>' },
+        pause: { fill: true, body: '<rect x="5.5" y="4.5" width="4.5" height="15" rx="1.4"></rect><rect x="14" y="4.5" width="4.5" height="15" rx="1.4"></rect>' },
+        rewind15: { fill: false, body: '<path d="M4.3 9.7A8.3 8.3 0 1 0 12 4.8"></path><polyline points="14.5 2.2 11.4 4.8 14.5 7.4"></polyline><path d="M9 11.6l1.2-1v5.6"></path><path d="M15.8 10.6h-2.5l-.2 2.3c.35-.25.8-.38 1.3-.38 1 0 1.7.7 1.7 1.78 0 1.15-.8 1.9-1.95 1.9-.7 0-1.28-.28-1.65-.75"></path>' },
+        forward15: { fill: false, body: '<path d="M19.7 9.7A8.3 8.3 0 1 1 12 4.8"></path><polyline points="9.5 2.2 12.6 4.8 9.5 7.4"></polyline><path d="M9 11.6l1.2-1v5.6"></path><path d="M15.8 10.6h-2.5l-.2 2.3c.35-.25.8-.38 1.3-.38 1 0 1.7.7 1.7 1.78 0 1.15-.8 1.9-1.95 1.9-.7 0-1.28-.28-1.65-.75"></path>' },
+        next: { fill: false, body: '<polygon points="5.5 6 14.5 12 5.5 18 5.5 6" fill="currentColor"></polygon><line x1="18.5" y1="5.5" x2="18.5" y2="18.5"></line>' },
+        'ch-prev': { fill: false, body: '<line x1="5.5" y1="5.5" x2="5.5" y2="18.5"></line><polygon points="18.5 6 9.5 12 18.5 18 18.5 6" fill="currentColor"></polygon>' },
+        'ch-next': { fill: false, body: '<polygon points="5.5 6 14.5 12 5.5 18 5.5 6" fill="currentColor"></polygon><line x1="18.5" y1="5.5" x2="18.5" y2="18.5"></line>' },
+        subtitles: { fill: false, body: '<rect x="2.5" y="5" width="19" height="14" rx="2.5"></rect><line x1="6.5" y1="12" x2="10.5" y2="12"></line><line x1="13.5" y1="12" x2="17.5" y2="12"></line><line x1="6.5" y1="15.5" x2="13.5" y2="15.5"></line><line x1="16" y1="15.5" x2="17.5" y2="15.5"></line>' },
+        mic: { fill: false, body: '<rect x="9" y="2.5" width="6" height="11" rx="3"></rect><path d="M5.5 10.5a6.5 6.5 0 0 0 13 0"></path><line x1="12" y1="17" x2="12" y2="21"></line><line x1="8.5" y1="21" x2="15.5" y2="21"></line>' },
+        episodes: { fill: false, body: '<rect x="3.5" y="8" width="17" height="12" rx="2"></rect><line x1="6" y1="4.5" x2="18" y2="4.5"></line><polygon points="10.2 11.3 15 14 10.2 16.7 10.2 11.3" fill="currentColor" stroke="none"></polygon>' },
+        channels: { fill: false, body: '<line x1="8.5" y1="6.5" x2="20" y2="6.5"></line><line x1="8.5" y1="12" x2="20" y2="12"></line><line x1="8.5" y1="17.5" x2="20" y2="17.5"></line><circle cx="4.5" cy="6.5" r="1.2" fill="currentColor" stroke="none"></circle><circle cx="4.5" cy="12" r="1.2" fill="currentColor" stroke="none"></circle><circle cx="4.5" cy="17.5" r="1.2" fill="currentColor" stroke="none"></circle>' },
+        'aspect-full': { fill: false, body: '<polyline points="4 9 4 5 8 5"></polyline><polyline points="20 9 20 5 16 5"></polyline><polyline points="4 15 4 19 8 19"></polyline><polyline points="20 15 20 19 16 19"></polyline>' },
+        'aspect-fit': { fill: false, body: '<rect x="3" y="5" width="18" height="14" rx="2"></rect><line x1="3" y1="8.2" x2="21" y2="8.2"></line><line x1="3" y1="15.8" x2="21" y2="15.8"></line>' },
+        reload: { fill: false, body: '<polyline points="21 4.5 21 10 15.5 10"></polyline><path d="M19.8 14.5a8.5 8.5 0 1 1-2.1-8.7L21 10"></path>' },
+        star: { fill: false, body: '<polygon points="12 2.8 14.9 8.7 21.4 9.6 16.7 14.2 17.8 20.7 12 17.6 6.2 20.7 7.3 14.2 2.6 9.6 9.1 8.7 12 2.8"></polygon>' },
+        'star-filled': { fill: true, body: '<path d="M12 2.5l2.95 5.98 6.6.96-4.78 4.66 1.13 6.57L12 17.56l-5.9 3.11 1.13-6.57-4.78-4.66 6.6-.96L12 2.5z"></path>' },
+        'chevron-left': { fill: false, body: '<polyline points="15 18 9 12 15 6"></polyline>' },
+        'chevron-right': { fill: false, body: '<polyline points="9 18 15 12 9 6"></polyline>' },
+        'chevron-up': { fill: false, body: '<polyline points="18 15 12 9 6 15"></polyline>' },
+        'chevron-down': { fill: false, body: '<polyline points="6 9 12 15 18 9"></polyline>' }
+    };
+
+    function icon(name, size, extraClass) {
+        if (window.TPIcons && window.TPIcons.svg) {
+            var out = window.TPIcons.svg(name, size, extraClass);
+            if (out) return out;
+        }
+        var def = FALLBACK_ICONS[name];
+        if (!def) return '';
+        var s = (size && size > 0) ? parseInt(size, 10) : 24;
+        var cls = 'tp-ico tp-ico-' + name + (extraClass ? (' ' + extraClass) : '');
+        var attrs = def.fill
+            ? 'fill="currentColor" stroke="none"'
+            : 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"';
+        return '<svg class="' + cls + '" width="' + s + '" height="' + s + '" viewBox="0 0 24 24" ' + attrs + ' aria-hidden="true" focusable="false">' + def.body + '</svg>';
+    }
+
     function hasAVPlay() {
         try {
             return !!(window.webapis && window.webapis.avplay);
@@ -98,14 +137,39 @@ var TPPlayer = (function () {
             .replace(/"/g, '&quot;');
     }
 
+    function pad2(n) {
+        var num = parseInt(n, 10);
+        if (isNaN(num) || num < 0) num = 0;
+        return num < 10 ? ('0' + num) : String(num);
+    }
+
     function fmtTime(ms) {
         if (!ms || ms < 0) ms = 0;
         var sec = Math.floor(ms / 1000);
         var h = Math.floor(sec / 3600);
         var m = Math.floor((sec % 3600) / 60);
         var s = sec % 60;
-        function pad(n) { return n < 10 ? ('0' + n) : String(n); }
-        return h > 0 ? (h + ':' + pad(m) + ':' + pad(s)) : (pad(m) + ':' + pad(s));
+        return h > 0 ? (h + ':' + pad2(m) + ':' + pad2(s)) : (pad2(m) + ':' + pad2(s));
+    }
+
+    function shortServerName(name) {
+        var s = String(name || '').replace(/^\s+|\s+$/g, '');
+        if (!s) return 'Nguồn khác';
+        var paren = /\(([^)]+)\)/.exec(s);
+        if (paren && s.charAt(0) === '#') {
+            var numMatch = /#\s*(\d+)/.exec(s);
+            s = paren[1] + (numMatch ? (' #' + numMatch[1]) : '');
+        }
+        if (s.length > 20) s = s.slice(0, 19) + '…';
+        return s;
+    }
+
+    function kbd(innerHtml) {
+        return '<span class="hud-kbd">' + innerHtml + '</span>';
+    }
+
+    function hintItem(keysHtml, label) {
+        return '<span class="hud-hint-item">' + keysHtml + '<span class="hud-hint-text">' + esc(label) + '</span></span>';
     }
 
     function translateError(raw) {
@@ -145,15 +209,50 @@ var TPPlayer = (function () {
         var el = document.getElementById('hud-lang-badge');
         if (!el) return;
         if (mode === 'live') {
-            el.innerHTML = '<span class="live-pill">● TRỰC TIẾP</span>';
+            el.innerHTML = '<span class="hud-live-pill"><span class="hud-live-dot"></span>TRỰC TIẾP</span>';
             return;
         }
-        var flags = TPApi.parseLangFlags(serverName);
+        var flags = (window.TPApi && TPApi.parseLangFlags) ? TPApi.parseLangFlags(serverName) : { list: [] };
         var html = '';
         for (var i = 0; i < flags.list.length; i++) {
-            html += '<span class="lang-flag flag-' + flags.list[i].cls + '">' + flags.list[i].label + '</span>';
+            html += '<span class="hud-meta-pill"><span class="hud-lang-dot dot-' + esc(flags.list[i].cls) + '"></span>' + esc(flags.list[i].label) + '</span>';
         }
         el.innerHTML = html;
+    }
+
+    function renderVodHeader(ep, srv) {
+        var titleEl = document.getElementById('hud-movie-title');
+        var infoEl = document.getElementById('hud-ep-info');
+        if (titleEl && currentMovie) {
+            titleEl.innerHTML = '<span class="hud-title-text">' + esc(currentMovie.name) + '</span>';
+        }
+        if (infoEl && ep) {
+            var countStr = (srv && srv.episodes && srv.episodes.length > 1)
+                ? (' (' + (epIdx + 1) + '/' + srv.episodes.length + ')')
+                : '';
+            infoEl.textContent = ep.name + countStr;
+        }
+        renderLangBadge(srv ? srv.name : '');
+    }
+
+    function renderLiveHeader(ch) {
+        var titleEl = document.getElementById('hud-movie-title');
+        var infoEl = document.getElementById('hud-ep-info');
+        if (titleEl && ch) {
+            var chNum = pad2(ch.num || (liveIdx + 1));
+            var nameUpper = String(ch.name || '').toUpperCase();
+            var hdHtml = (ch.quality === 'HD' && nameUpper.indexOf('HD') === -1)
+                ? '<span class="hud-ch-hd-tag">HD</span>'
+                : '';
+            titleEl.innerHTML =
+                '<span class="hud-ch-pill">CH ' + esc(chNum) + '</span>' +
+                '<span class="hud-title-text">' + esc(ch.name) + '</span>' +
+                hdHtml;
+        }
+        if (infoEl && ch) {
+            infoEl.textContent = ch.groupLabel || 'Truyền hình Việt Nam';
+        }
+        renderLangBadge('');
     }
 
     function updateModeChrome() {
@@ -165,15 +264,16 @@ var TPPlayer = (function () {
         if (hintsEl) {
             if (mode === 'live') {
                 hintsEl.innerHTML =
-                    '<span>CH+ / CH- hoặc ▲ ▼ Đổi kênh</span>' +
-                    '<span>OK Chọn chức năng</span>' +
-                    '<span>BACK Thoát kênh</span>';
+                    hintItem(kbd('CH+ / CH-'), 'Đổi kênh') +
+                    hintItem(kbd(icon('chevron-left', 12)) + kbd(icon('chevron-right', 12)), 'Chọn chức năng') +
+                    hintItem(kbd('OK'), 'Xác nhận') +
+                    hintItem(kbd('BACK'), 'Thoát kênh');
             } else {
                 hintsEl.innerHTML =
-                    '<span>◀ ▶ Tua 15 giây</span>' +
-                    '<span>OK Tạm dừng / Phát</span>' +
-                    '<span>▼ Điều khiển &amp; Đổi Thuyết Minh / Tập</span>' +
-                    '<span>BACK Thoát</span>';
+                    hintItem(kbd(icon('chevron-left', 12)) + kbd(icon('chevron-right', 12)), 'Tua 15s') +
+                    hintItem(kbd('OK'), 'Tạm dừng / Phát') +
+                    hintItem(kbd(icon('chevron-up', 12)), 'Ẩn điều khiển') +
+                    hintItem(kbd('BACK'), 'Thoát');
             }
         }
     }
@@ -194,47 +294,63 @@ var TPPlayer = (function () {
     function buildHudControls() {
         if (mode === 'live') {
             var ch = liveChannels[liveIdx];
-            var isFav = ch ? TPStorage.isFavChannel(ch.id) : false;
+            var isFav = (ch && window.TPStorage && TPStorage.isFavChannel) ? TPStorage.isFavChannel(ch.id) : false;
             hudButtons = [
-                { id: 'ch_prev', label: '⏮ Kênh trước' },
-                { id: 'ch_next', label: '⏭ Kênh sau' },
-                { id: 'drawer', label: '📺 Danh sách kênh' },
-                { id: 'ch_fav', label: isFav ? '★ Đã lưu kênh' : '☆ Lưu kênh' },
-                { id: 'reload', label: '🔄 Tải lại' },
-                { id: 'aspect', label: aspectFull ? '📐 Tỉ lệ: Đầy' : '📐 Tỉ lệ: Vừa' }
+                { id: 'ch_prev', kind: 'circle', icon: 'ch-prev', icoSize: 22, label: '' },
+                { id: 'ch_next', kind: 'circle', icon: 'ch-next', icoSize: 22, label: '' },
+                { id: 'drawer', kind: 'pill', icon: 'channels', icoSize: 18, label: 'Danh sách kênh' },
+                { id: 'ch_fav', kind: 'pill', icon: isFav ? 'star-filled' : 'star', icoSize: 18, label: isFav ? 'Đã lưu' : 'Lưu kênh', isFav: isFav },
+                { id: 'reload', kind: 'pill', icon: 'reload', icoSize: 17, label: 'Tải lại' },
+                { id: 'aspect', kind: 'pill', icon: aspectFull ? 'aspect-full' : 'aspect-fit', icoSize: 17, label: aspectFull ? 'Tỉ lệ: Đầy' : 'Tỉ lệ: Vừa' }
             ];
         } else {
             var srv = servers[serverIdx];
             var eps = srv ? srv.episodes : [];
             hudButtons = [
-                { id: 'playpause', label: playing ? '⏸ Tạm dừng' : '▶ Phát' },
-                { id: 'rew', label: '⏪ -15s' },
-                { id: 'ff', label: '⏩ +15s' }
+                { id: 'playpause', kind: 'hero', icon: playing ? 'pause' : 'play', icoSize: 26, label: '' },
+                { id: 'rew', kind: 'circle', icon: 'rewind15', icoSize: 24, label: '' },
+                { id: 'ff', kind: 'circle', icon: 'forward15', icoSize: 24, label: '' }
             ];
             if (epIdx + 1 < eps.length) {
-                hudButtons.push({ id: 'next', label: '⏭ Tập tiếp theo' });
+                hudButtons.push({ id: 'next', kind: 'pill', icon: 'next', icoSize: 17, label: 'Tập tiếp' });
             }
             if (servers.length > 1) {
                 var nextSrv = servers[(serverIdx + 1) % servers.length];
-                hudButtons.push({ id: 'switchlang', label: '🎙 Đổi: ' + nextSrv.name });
+                var nextFlags = (window.TPApi && TPApi.parseLangFlags) ? TPApi.parseLangFlags(nextSrv.name) : {};
+                var langIco = (nextFlags.hasTM || nextFlags.hasLT) ? 'mic' : 'subtitles';
+                hudButtons.push({ id: 'switchlang', kind: 'pill', icon: langIco, icoSize: 17, label: shortServerName(nextSrv.name) });
             }
             if (eps.length > 1 || servers.length > 1) {
-                hudButtons.push({ id: 'drawer', label: '📋 Tập & Ngôn ngữ' });
+                hudButtons.push({ id: 'drawer', kind: 'pill', icon: 'episodes', icoSize: 17, label: 'Danh sách tập' });
             }
-            hudButtons.push({ id: 'aspect', label: aspectFull ? '📐 Tỉ lệ: Đầy' : '📐 Tỉ lệ: Vừa' });
+            hudButtons.push({ id: 'aspect', kind: 'pill', icon: aspectFull ? 'aspect-full' : 'aspect-fit', icoSize: 17, label: aspectFull ? 'Tỉ lệ: Đầy' : 'Tỉ lệ: Vừa' });
         }
 
         if (hudFocusIdx >= hudButtons.length) hudFocusIdx = 0;
         var wrap = document.getElementById('hud-controls');
         if (!wrap) return;
         var html = '';
+        var dividerInserted = false;
         for (var i = 0; i < hudButtons.length; i++) {
-            html += '<div class="hud-btn' + (i === hudFocusIdx ? ' focused' : '') + '">' + esc(hudButtons[i].label) + '</div>';
+            var btn = hudButtons[i];
+            if (btn.kind === 'pill' && !dividerInserted) {
+                html += '<div class="hud-divider"></div>';
+                dividerInserted = true;
+            }
+            var cls = 'hud-btn hud-btn-' + btn.kind;
+            if (btn.isFav) cls += ' is-fav';
+            if (i === hudFocusIdx) cls += ' focused';
+            var inner = '<span class="hud-btn-ico">' + icon(btn.icon, btn.icoSize) + '</span>';
+            if (btn.label) {
+                inner += '<span class="hud-btn-label">' + esc(btn.label) + '</span>';
+            }
+            html += '<div class="' + cls + '" data-id="' + esc(btn.id) + '">' + inner + '</div>';
         }
         wrap.innerHTML = html;
     }
 
     function showHud(autoHide) {
+        if (drawerOpen) return;
         hudVisible = true;
         var hud = document.getElementById('player-hud');
         if (hud) hud.className = '';
@@ -247,7 +363,7 @@ var TPPlayer = (function () {
     }
 
     function hideHud() {
-        if (!playing || drawerOpen) return;
+        if (!playing && !drawerOpen) return;
         hudVisible = false;
         var hud = document.getElementById('player-hud');
         if (hud) hud.className = 'hud-hidden';
@@ -261,6 +377,14 @@ var TPPlayer = (function () {
         if (card) card.className = 'hidden';
     }
 
+    function renderNextEpCountdown(cntEl, sec) {
+        if (!cntEl) return;
+        cntEl.innerHTML =
+            'Tự phát sau <strong>' + sec + 's</strong>' +
+            '<span class="next-ep-sep"></span>' +
+            kbd('OK') + 'Xem ngay';
+    }
+
     function triggerNextEpCountdown() {
         if (mode !== 'vod') return;
         var srv = servers[serverIdx];
@@ -272,13 +396,13 @@ var TPPlayer = (function () {
         var titleEl = document.getElementById('next-ep-title');
         var cntEl = document.getElementById('next-ep-countdown');
         if (titleEl) titleEl.textContent = currentMovie.name + ' · ' + nextEp.name;
-        if (cntEl) cntEl.textContent = 'Tự phát sau ' + nextSeconds + 's · Bấm OK để xem ngay';
+        renderNextEpCountdown(cntEl, nextSeconds);
         if (card) card.className = '';
 
         clearInterval(nextCountdownTimer);
         nextCountdownTimer = setInterval(function () {
             nextSeconds--;
-            if (cntEl) cntEl.textContent = 'Tự phát sau ' + nextSeconds + 's · Bấm OK để xem ngay';
+            renderNextEpCountdown(cntEl, nextSeconds);
             if (nextSeconds <= 0) {
                 clearNextEpCard();
                 playEpisode(serverIdx, epIdx + 1, 0);
@@ -529,9 +653,7 @@ var TPPlayer = (function () {
         if (!srv || !srv.episodes[epIdx]) return;
         var ep = srv.episodes[epIdx];
 
-        document.getElementById('hud-movie-title').textContent = currentMovie.name;
-        document.getElementById('hud-ep-info').textContent = ep.name + (srv.episodes.length > 1 ? (' (' + (epIdx + 1) + '/' + srv.episodes.length + ')') : '');
-        renderLangBadge(srv.name);
+        renderVodHeader(ep, srv);
         setSpinner(true, 'Đang mở ' + currentMovie.name + ' · ' + ep.name + '...');
         buildHudControls();
         showHud(false);
@@ -556,9 +678,7 @@ var TPPlayer = (function () {
                 serverIdx = cand.sIdx;
                 epIdx = cand.eIdx;
                 var curSrv = servers[serverIdx];
-                document.getElementById('hud-ep-info').textContent = cand.ep.name +
-                    (curSrv && curSrv.episodes.length > 1 ? (' (' + (epIdx + 1) + '/' + curSrv.episodes.length + ')') : '');
-                renderLangBadge(cand.srvName);
+                renderVodHeader(cand.ep, curSrv || { name: cand.srvName, episodes: [] });
                 buildHudControls();
 
                 if (idx > 0) {
@@ -652,9 +772,7 @@ var TPPlayer = (function () {
         liveIdx = idx;
         var ch = liveChannels[liveIdx];
 
-        document.getElementById('hud-movie-title').textContent = ch.name;
-        document.getElementById('hud-ep-info').textContent = 'Kênh ' + (ch.num || (liveIdx + 1)) + ' · ' + (ch.groupLabel || 'Truyền hình Việt Nam');
-        renderLangBadge('');
+        renderLiveHeader(ch);
         setSpinner(true, 'Đang chuyển kênh: ' + ch.name + '...');
         buildHudControls();
         showHud(false);
@@ -798,6 +916,11 @@ var TPPlayer = (function () {
     // ---------- In-Player Drawer (VOD Episodes/Servers OR Live TV Channels) ----------
     function openDrawer() {
         drawerOpen = true;
+        hudVisible = false;
+        clearTimeout(hudTimer);
+        var hud = document.getElementById('player-hud');
+        if (hud) hud.className = 'hud-hidden';
+
         if (mode === 'live') {
             drawerZone = 'channels';
             drawerChFocus = liveIdx;
@@ -806,59 +929,103 @@ var TPPlayer = (function () {
             drawerEpFocus = epIdx;
             drawerZone = servers.length > 1 ? 'servers' : 'episodes';
         }
-        document.getElementById('player-drawer').className = '';
-        showHud(false);
+        var drawer = document.getElementById('player-drawer');
+        if (drawer) drawer.className = '';
         renderDrawer();
     }
 
     function closeDrawer() {
         drawerOpen = false;
-        document.getElementById('player-drawer').className = 'hidden';
+        var drawer = document.getElementById('player-drawer');
+        if (drawer) drawer.className = 'hidden';
         showHud(true);
     }
 
     function renderDrawer() {
+        var drawerEl = document.getElementById('player-drawer');
         var titleEl = document.getElementById('drawer-title');
         var srvEl = document.getElementById('drawer-servers');
         var listEl = document.getElementById('drawer-list');
 
+        if (drawerEl) {
+            var hintEl = drawerEl.querySelector('.drawer-hint');
+            if (hintEl) {
+                hintEl.innerHTML = kbd('BACK') + '<span>Đóng</span>';
+            }
+        }
+
         if (mode === 'live') {
-            if (titleEl) titleEl.textContent = 'Kênh TV (' + liveChannels.length + ')';
-            srvEl.innerHTML = '';
+            if (titleEl) titleEl.textContent = 'Danh sách kênh (' + liveChannels.length + ')';
+            if (srvEl) {
+                srvEl.innerHTML = '';
+                srvEl.className = 'chip-row empty';
+            }
+            if (listEl) listEl.className = 'drawer-mode-live';
             var pageSize = 12;
             var startCh = Math.max(0, Math.min(liveChannels.length - pageSize, drawerChFocus - 4));
             var endCh = Math.min(liveChannels.length, startCh + pageSize);
             var chHtml = '';
             for (var c = startCh; c < endCh; c++) {
                 var ch = liveChannels[c];
-                var favMark = TPStorage.isFavChannel(ch.id) ? '★ ' : '';
-                var cCls = 'drawer-ch-item' + (c === liveIdx ? ' current' : '') + (c === drawerChFocus ? ' focused' : '');
+                var isFav = (window.TPStorage && TPStorage.isFavChannel) ? TPStorage.isFavChannel(ch.id) : false;
+                var favHtml = isFav ? ('<span class="drawer-ch-fav">' + icon('star-filled', 14) + '</span>') : '';
+                var isCur = (c === liveIdx);
+                var cCls = 'drawer-ch-item' + (isCur ? ' current' : '') + (c === drawerChFocus ? ' focused' : '');
+                var rightHtml = '';
+                if (isCur) {
+                    rightHtml = '<span class="drawer-playing-pill"><span class="drawer-live-dot"></span>ĐANG PHÁT</span>';
+                } else if (ch.quality === 'HD') {
+                    rightHtml = '<span class="drawer-ch-quality">HD</span>';
+                }
                 chHtml += '<div class="' + cCls + '">' +
-                    '<div class="drawer-ch-left"><span class="drawer-ch-num">' + (ch.num || (c + 1)) + '</span>' + esc(favMark + ch.name) + '</div>' +
-                    '<span class="live-dot-badge">' + (c === liveIdx ? 'ĐANG XEM' : 'LIVE') + '</span>' +
+                    '<div class="drawer-ch-left">' +
+                        '<span class="drawer-ch-num">' + pad2(ch.num || (c + 1)) + '</span>' +
+                        favHtml +
+                        '<span class="drawer-ch-name">' + esc(ch.name) + '</span>' +
+                    '</div>' +
+                    '<div class="drawer-ch-right">' + rightHtml + '</div>' +
                     '</div>';
             }
-            listEl.innerHTML = chHtml;
+            if (listEl) listEl.innerHTML = chHtml;
             return;
         }
-
-        if (titleEl) titleEl.textContent = 'Chọn tập / Ngôn ngữ';
-        var sHtml = '';
-        for (var i = 0; i < servers.length; i++) {
-            var cls = 'chip' + (i === serverIdx ? ' selected' : '') + (drawerZone === 'servers' && i === drawerServerFocus ? ' focused' : '');
-            sHtml += '<div class="' + cls + '">' + esc(servers[i].name) + '</div>';
-        }
-        srvEl.innerHTML = sHtml;
 
         var eps = (servers[serverIdx] && servers[serverIdx].episodes) ? servers[serverIdx].episodes : [];
         var start = Math.max(0, Math.floor(drawerEpFocus / 36) * 36);
         var end = Math.min(eps.length, start + 36);
-        var eHtml = '';
-        for (var j = start; j < end; j++) {
-            var eCls = 'ep-btn' + (j === epIdx ? ' current' : '') + (drawerZone === 'episodes' && j === drawerEpFocus ? ' focused' : '');
-            eHtml += '<div class="' + eCls + '">' + esc(eps[j].name) + '</div>';
+
+        if (titleEl) {
+            titleEl.textContent = (eps.length > 36)
+                ? ('Tập ' + (start + 1) + '–' + end + ' / ' + eps.length)
+                : 'Tập phim & Ngôn ngữ';
         }
-        listEl.innerHTML = eHtml;
+        if (srvEl) {
+            var sHtml = '';
+            for (var i = 0; i < servers.length; i++) {
+                var isSel = (i === serverIdx);
+                var cls = 'drawer-srv-chip' + (isSel ? ' selected' : '') + (drawerZone === 'servers' && i === drawerServerFocus ? ' focused' : '');
+                sHtml += '<div class="' + cls + '">' +
+                    (isSel ? '<span class="drawer-active-dot"></span>' : '') +
+                    '<span>' + esc(servers[i].name) + '</span>' +
+                    '</div>';
+            }
+            srvEl.innerHTML = sHtml;
+            srvEl.className = servers.length > 0 ? 'chip-row' : 'chip-row empty';
+        }
+
+        if (listEl) {
+            listEl.className = '';
+            var eHtml = '';
+            for (var j = start; j < end; j++) {
+                var isCurEp = (j === epIdx);
+                var eCls = 'drawer-ep-btn' + (isCurEp ? ' current' : '') + (drawerZone === 'episodes' && j === drawerEpFocus ? ' focused' : '');
+                eHtml += '<div class="' + eCls + '">' +
+                    (isCurEp ? '<span class="drawer-ep-rail"></span>' : '') +
+                    '<span class="drawer-ep-label">' + esc(eps[j].name) + '</span>' +
+                    '</div>';
+            }
+            listEl.innerHTML = eHtml;
+        }
     }
 
     function handleDrawerKey(code) {
