@@ -19,6 +19,11 @@
   Bản tải về lỗi → tự quay về bản cài sẵn. Chỉ khi đổi phần native (config.xml, Java) mới cần cài lại gói.
 - **Nguồn tự đổi**: `config/sources.json` (API phim, CDN ảnh, playlist IPTV, link chặn, link dự phòng,
   thông báo). Sửa + push là mọi máy nhận ở lần mở tiếp theo. Kênh lỗi liên tục tự xuống cuối danh sách.
+- **Bóng đá**: lịch thi đấu / kết quả (ESPN, CI cập nhật 3 giờ/lần → `data/football.json`), kênh thể thao
+  Việt Nam + kênh thể thao quốc tế miễn phí từ iptv-org (TV/Android tự dò và bỏ kênh chết).
+- **Lịch phát sóng**: open-epg.com (CI → `data/epg.json`); thẻ kênh và player hiện "Đang phát / Tiếp theo".
+  "Xem lại" dùng thuộc tính catch-up chuẩn m3u (`catchup`, `catchup-source`, `catchup-days`) của playlist.
+- **Web dùng chuột**: bấm = chọn + OK, bấm thanh tiến độ = tua, lăn chuột = mũi tên, chuột phải = BACK.
 - **Build trên máy**: `npm run build:web`, `npm run build:tizen`, `npm run build:android`
   (Android cần thêm `gradle -p android assembleRelease`, JDK 17).
 - **Khóa ký** (giữ cố định để cài đè được): Tizen `~/share/.tizen-cert/developer/tantv-author.json`
