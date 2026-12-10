@@ -965,6 +965,57 @@ var TPIptv = (function () {
     var SPORTS_MAX = 120;
     var FOOTBALL_RE = /football|soccer|f[uú]tbol|futebol|calcio|fu(ss|ß)ball|voetbal|liga|premier|uefa|fifa|\bclub\b|\bfc\b|b[oó]ng [dđ][aá]|bein|arena sport|sport ?tv|sportklub|eleven/i;
     var sportsCache = null;
+    var PROBE_CONCURRENCY = 6;
+    var PROBE_TIMEOUT_MS = 6000;
+
+    /* Background check of each stream (TV / Android only: browsers would hit CORS). Channels whose
+     * playlist does not answer with an HLS manifest are dropped from the cached list. */
+    function probeSportsChannels(list, done) {
+        var B = window.TANTV_BUILD || {};
+        if (B.platform !== 'tizen' && B.platform !== 'android') { done(list); return; }
+        var alive = [];
+        var next = 0;
+        var running = 0;
+        var finished = 0;
+        function launch() {
+            while (running < PROBE_CONCURRENCY && next < list.length) {
+                probe(list[next++]);
+            }
+        }
+        function probe(ch) {
+            running++;
+            var settled = false;
+            function settle(ok) {
+                if (settled) return;
+                settled = true;
+                running--;
+                finished++;
+                if (ok) alive.push(ch);
+                if (finished === list.length) {
+                    alive.sort(function (a, b) { return a.num - b.num; });
+                    for (var k = 0; k < alive.length; k++) alive[k].num = k + 1;
+                    done(alive);
+                } else {
+                    launch();
+                }
+            }
+            try {
+                var x = new XMLHttpRequest();
+                x.open('GET', ch.url, true);
+                x.timeout = PROBE_TIMEOUT_MS;
+                x.onreadystatechange = function () {
+                    if (x.readyState !== 4) return;
+                    settle(x.status === 200 && String(x.responseText || '').indexOf('#EXTM3U') !== -1);
+                };
+                x.onerror = x.ontimeout = function () { settle(false); };
+                x.send();
+            } catch (e) {
+                settle(false);
+            }
+        }
+        if (!list.length) { done(list); return; }
+        launch();
+    }
 
     function fetchSportsChannels(cbRaw) {
         var cb = function (err, list) { cbRaw(err, applyHealth(list || [])); };
@@ -999,8 +1050,12 @@ var TPIptv = (function () {
             var out = foot.concat(other).slice(0, SPORTS_MAX);
             for (var j = 0; j < out.length; j++) out[j].num = j + 1;
             sportsCache = { ts: Date.now(), channels: out };
-            try { localStorage.setItem(SPORTS_KEY, JSON.stringify(sportsCache)); } catch (e2) {}
             cb(null, out);
+            // Keep only the streams that answer; the filtered list is used from the next visit
+            probeSportsChannels(out, function (alive) {
+                sportsCache = { ts: Date.now(), channels: alive.length ? alive : out, probed: alive.length > 0 };
+                try { localStorage.setItem(SPORTS_KEY, JSON.stringify(sportsCache)); } catch (e2) {}
+            });
         };
         xhr.onerror = xhr.ontimeout = function () { cb(null, sportsCache ? sportsCache.channels : []); };
         xhr.send();
