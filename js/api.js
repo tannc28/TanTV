@@ -14,7 +14,8 @@ var TPApi = (function () {
     var CACHE_TTL = 5 * 60 * 1000;
     var DETAIL_CACHE_TTL = 10 * 60 * 1000;
     var DETAIL_CACHE_MAX = 40;
-    var HOME_CACHE_KEY = 'tantv.home_cache.v2';
+    var HOME_CACHE_KEY = 'tantv.home_cache.v3'; // v3: dedicated lồng tiếng / thuyết minh lists
+    try { localStorage.removeItem('tantv.home_cache.v2'); } catch (eOld) {}
     var HOME_FRESH_TTL = 10 * 60 * 1000;
     var HOME_BG_REFRESH_AFTER = 5 * 60 * 1000;
     var HOME_STALE_MAX = 24 * 60 * 60 * 1000;
@@ -463,6 +464,10 @@ var TPApi = (function () {
             chieuRap: home.chieuRap || [],
             moiCapNhat: home.moiCapNhat || [],
             dubbed: home.dubbed || [],
+            thuyetMinh: (home.thuyetMinh || []).slice(0, 18),
+            longTiengLe: (home.longTiengLe || []).slice(0, 18),
+            longTiengBo: (home.longTiengBo || []).slice(0, 18),
+            longTiengHH: (home.longTiengHH || []).slice(0, 18),
             phimLe: home.phimLe || [],
             phimBoHan: home.phimBoHan || [],
             phimBoTrung: home.phimBoTrung || [],
@@ -488,6 +493,10 @@ var TPApi = (function () {
             chieuRap: stored.chieuRap || [],
             moiCapNhat: stored.moiCapNhat || [],
             dubbed: stored.dubbed || [],
+            thuyetMinh: stored.thuyetMinh || [],
+            longTiengLe: stored.longTiengLe || [],
+            longTiengBo: stored.longTiengBo || [],
+            longTiengHH: stored.longTiengHH || [],
             phimLe: stored.phimLe || [],
             phimBoHan: stored.phimBoHan || [],
             phimBoTrung: stored.phimBoTrung || [],
@@ -674,6 +683,8 @@ var TPApi = (function () {
             moi1: function (next) { fetchList('/danh-sach/phim-moi-cap-nhat-v3', { page: 1 }, next); },
             thuyetMinh: function (next) { fetchList('/v1/api/danh-sach/phim-le', { page: 1, limit: 18, sort_lang: 'thuyet-minh' }, next); },
             longTieng: function (next) { fetchList('/v1/api/danh-sach/phim-bo', { page: 1, limit: 18, sort_lang: 'long-tieng' }, next); },
+            longTiengLe: function (next) { fetchList('/v1/api/danh-sach/phim-le', { page: 1, limit: 20, sort_lang: 'long-tieng' }, next); },
+            longTiengHH: function (next) { fetchList('/v1/api/danh-sach/hoat-hinh', { page: 1, limit: 18, sort_lang: 'long-tieng' }, next); },
             phimLe: function (next) { fetchList('/v1/api/danh-sach/phim-le', { page: 1, limit: 20, year: curYear }, next); },
             phimBoHan: function (next) { fetchList('/v1/api/danh-sach/phim-bo', { page: 1, limit: 18, country: 'han-quoc' }, next); },
             phimBoTrung: function (next) { fetchList('/v1/api/danh-sach/phim-bo', { page: 1, limit: 18, country: 'trung-quoc' }, next); },
@@ -691,6 +702,8 @@ var TPApi = (function () {
             var moi1 = res.moi1 || [];
             var thuyetMinh = res.thuyetMinh || [];
             var longTieng = res.longTieng || [];
+            var longTiengLe = res.longTiengLe || [];
+            var longTiengHH = res.longTiengHH || [];
             var phimLe = (res.phimLe && res.phimLe.length > 0) ? res.phimLe : chieuRap1;
             var phimBoHan = res.phimBoHan || [];
             var phimBoTrung = res.phimBoTrung || [];
@@ -701,7 +714,7 @@ var TPApi = (function () {
 
             var basePool = dedupe([
                 chieuRap1, chieuRap2, phimLe, auMy, vietNam,
-                thuyetMinh, longTieng, phimBoHan, phimBoTrung, hoatHinh, moi1
+                thuyetMinh, longTieng, longTiengLe, longTiengHH, phimBoHan, phimBoTrung, hoatHinh, moi1
             ]);
 
             resolveTmdbMatches(basePool, rankPack.trending, rankPack.top, function (tmdbMatched) {
@@ -726,7 +739,13 @@ var TPApi = (function () {
                 }
                 if (heroList.length === 0) heroList = topWeek.slice(0, 6);
 
-                var dubbed = dedupe([thuyetMinh, longTieng]).slice(0, 20);
+                // Mix narrated (thuyết minh) and dubbed (lồng tiếng) titles alternately for the hub row
+                var dubbed = [];
+                var mixSrc = [thuyetMinh, longTiengLe, longTieng];
+                for (var mi = 0; mi < 20 && dubbed.length < 20; mi++) {
+                    for (var ms = 0; ms < mixSrc.length; ms++) if (mixSrc[ms][mi]) dubbed.push(mixSrc[ms][mi]);
+                }
+                dubbed = dedupe([dubbed]).slice(0, 20);
 
                 var homeData = {
                     pool: pool,
@@ -736,6 +755,10 @@ var TPApi = (function () {
                     chieuRap: chieuRap,
                     moiCapNhat: moi1,
                     dubbed: dubbed,
+                    thuyetMinh: thuyetMinh,
+                    longTiengLe: longTiengLe,
+                    longTiengBo: longTieng,
+                    longTiengHH: longTiengHH,
                     phimLe: phimLe,
                     phimBoHan: phimBoHan,
                     phimBoTrung: phimBoTrung,

@@ -864,7 +864,19 @@
         if (data.chieuRap && data.chieuRap.length > 0) {
             rows.push({ id: 'chieurap', title: 'Phim Chiếu Rạp Bom Tấn', badge: 'Rạp Việt & Quốc tế', badgeHot: true, items: data.chieuRap });
         }
-        if (data.dubbed && data.dubbed.length > 0) {
+        // Vietnamese audio: dedicated rows so dubbed (lồng tiếng) titles are easy to find
+        if (data.longTiengLe && data.longTiengLe.length > 0) {
+            rows.push({ id: 'lt-le', title: 'Phim Lẻ Lồng Tiếng', badge: 'Lồng tiếng Việt', items: data.longTiengLe });
+        }
+        if (data.longTiengBo && data.longTiengBo.length > 0) {
+            rows.push({ id: 'lt-bo', title: 'Phim Bộ Lồng Tiếng', badge: 'Lồng tiếng Việt', items: data.longTiengBo });
+        }
+        if (data.longTiengHH && data.longTiengHH.length > 0) {
+            rows.push({ id: 'lt-hh', title: 'Hoạt Hình Lồng Tiếng', badge: 'Cho cả nhà', items: data.longTiengHH });
+        }
+        if (data.thuyetMinh && data.thuyetMinh.length > 0) {
+            rows.push({ id: 'tm-le', title: 'Phim Thuyết Minh', badge: 'Nghe trực tiếp Tiếng Việt', items: data.thuyetMinh });
+        } else if (data.dubbed && data.dubbed.length > 0) {
             rows.push({ id: 'dubbed', title: 'Thuyết Minh & Lồng Tiếng Chọn Lọc', badge: 'Nghe trực tiếp Tiếng Việt', items: data.dubbed });
         }
         if (data.moiCapNhat && data.moiCapNhat.length > 0) {
