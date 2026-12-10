@@ -2,10 +2,12 @@
 var TPIptv = (function () {
     'use strict';
 
-    var PLAYLIST_URLS = [
+    // Playlists, blocked URLs and backup streams can be overridden remotely (config/sources.json)
+    var R = window.TPRemote || { get: function (k, d) { return d; } };
+    var PLAYLIST_URLS = R.get('iptv.playlists', [
         'https://iptv-org.github.io/iptv/countries/vn.m3u',
         'https://iptv-org.github.io/iptv/languages/vie.m3u'
-    ];
+    ]);
     var STORAGE_CACHE_KEY = 'tantv.iptv_cache.v2';
     var CACHE_TTL = 10 * 60 * 1000;
     var STALE_TTL = 24 * 60 * 60 * 1000;
@@ -33,12 +35,12 @@ var TPIptv = (function () {
         'youtu.be/',
         'twitch.tv/',
         'facebook.com/'
-    ];
+    ].concat(R.get('iptv.blockedUrlPatterns', []));
 
     /* Verified HLS backup URLs by canonical channel id for key national channels */
-    var VERIFIED_BACKUPS = {
+    var VERIFIED_BACKUPS = R.get('iptv.backups', {
         'vtv2.vn': 'https://dethich.pw/vtv2/index.m3u8'
-    };
+    });
 
     /* Minimal verified emergency fallback if both remote M3U endpoints and local cache are unreachable */
     var EMERGENCY_FALLBACK = [
@@ -843,7 +845,65 @@ var TPIptv = (function () {
         xhr.send();
     }
 
-    function fetchChannels(cb, forceRefresh) {
+    /* ---------- Channel health: channels whose every URL keeps failing sink to the bottom ---------- */
+    var HEALTH_KEY = 'tantv.ch_health.v1';
+    var HEALTH_TTL = 24 * 60 * 60 * 1000;
+    var DEAD_AFTER_FAILS = 2;
+
+    function healthKey(ch) {
+        return String((ch && (ch.id || ch.name)) || '');
+    }
+
+    function readHealth() {
+        try {
+            var h = JSON.parse(localStorage.getItem(HEALTH_KEY) || '{}');
+            return (h && typeof h === 'object') ? h : {};
+        } catch (e) {
+            return {};
+        }
+    }
+
+    function writeHealth(h) {
+        try { localStorage.setItem(HEALTH_KEY, JSON.stringify(h)); } catch (e) {}
+    }
+
+    // Called by the player: ok=true when the channel played, false when all its URLs failed
+    function reportChannelResult(ch, ok) {
+        var key = healthKey(ch);
+        if (!key) return;
+        var h = readHealth();
+        if (ok) {
+            if (!h[key]) return;
+            delete h[key];
+        } else {
+            var e = h[key] || { f: 0 };
+            e.f++;
+            e.t = Date.now();
+            h[key] = e;
+        }
+        writeHealth(h);
+    }
+
+    function applyHealth(list) {
+        if (!list || !list.length) return list;
+        var h = readHealth();
+        var now = Date.now();
+        var good = [];
+        var bad = [];
+        for (var i = 0; i < list.length; i++) {
+            var ch = list[i];
+            var e = h[healthKey(ch)];
+            ch.flaky = !!(e && e.f >= DEAD_AFTER_FAILS && now - e.t < HEALTH_TTL);
+            (ch.flaky ? bad : good).push(ch);
+        }
+        if (!bad.length) return list;
+        var out = good.concat(bad);
+        for (var j = 0; j < out.length; j++) out[j].num = j + 1;
+        return out;
+    }
+
+    function fetchChannels(cbRaw, forceRefresh) {
+        var cb = function (err, list) { cbRaw(err, applyHealth(list)); };
         var now = Date.now();
         if (!forceRefresh && cachedChannels && cachedChannels.length > 0 && (now - cacheTs < CACHE_TTL)) {
             setTimeout(function () { cb(null, cachedChannels); }, 0);
@@ -918,6 +978,7 @@ var TPIptv = (function () {
     return {
         GROUPS: GROUPS,
         fetchChannels: fetchChannels,
+        reportChannelResult: reportChannelResult,
         filterByGroup: filterByGroup,
         parseM3U: parseM3U
     };

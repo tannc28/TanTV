@@ -4,8 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=1920, height=1080, initial-scale=1.0">
     <title>TanTV</title>
-    <link rel="stylesheet" href="css/app.css">
-    <link rel="stylesheet" href="css/player.css">
+    <link rel="stylesheet" href="css/app.css" data-tantv="1">
+    <link rel="stylesheet" href="css/player.css" data-tantv="1">
     <script src="$WEBAPIS/webapis/webapis.js"></script>
 </head>
 <body>
@@ -241,6 +241,8 @@
                     <div class="progress-bar-bg">
                         <div id="hud-progress-fill"></div>
                         <div id="hud-progress-dot"></div>
+                        <div id="hud-scrub-marker" class="hidden"></div>
+                        <div id="hud-scrub-bubble" class="hidden"></div>
                     </div>
                     <span id="hud-time-dur">00:00</span>
                 </div>
@@ -263,13 +265,9 @@
     <!-- Global Toast -->
     <div id="toast" class="hidden"></div>
 
-    <!-- Scripts (Pure ES5, zero build step needed) -->
-    <script src="js/storage.js"></script>
-    <script src="js/icons.js"></script>
-    <script src="js/api.js"></script>
-    <script src="js/iptv.js"></script>
-    <script src="js/recommend.js"></script>
-    <script src="js/player.js"></script>
-    <script src="js/app.js"></script>
+    <!-- Scripts (Pure ES5). boot.js loads the app files listed in js/version.js,
+         or a newer published version from GitHub Pages (over-the-air update). -->
+    <script src="js/version.js"></script>
+    <script src="js/boot.js"></script>
 </body>
 </html>

@@ -122,6 +122,9 @@
         return out;
     }
 
+    // URLs of images that already loaded once: re-rendered cards show them instantly
+    var loadedImgUrls = {};
+
     function activateLazyImg(img) {
         if (!img) return;
         var dsrc = img.getAttribute('data-src');
@@ -133,6 +136,7 @@
         }
         img.removeAttribute('data-src');
         img.onload = function () {
+            if (this.naturalWidth > 0) loadedImgUrls[dsrc] = 1;
             if (this.naturalWidth > 0 && this.className.indexOf('loaded') === -1) {
                 this.className += ' loaded';
             }
@@ -190,7 +194,8 @@
 
         var imgSrc = getBestPosterUrl(movie);
         var fbSrc = getFallbackPosterUrl(movie, imgSrc);
-        var imgAttr = opts.eager ?
+        var cachedImg = !!loadedImgUrls[imgSrc];
+        var imgAttr = cachedImg ? ('src="' + esc(imgSrc) + '"') : opts.eager ?
             ('src="' + esc(imgSrc) + '"' + (fbSrc ? (' data-fallback="' + esc(fbSrc) + '"') : '') + ' onload="if(this.naturalWidth>0&&this.className.indexOf(\'loaded\')===-1)this.className+=\' loaded\'" onerror="var fb=this.getAttribute(\'data-fallback\');if(fb&&this.src!==fb){this.removeAttribute(\'data-fallback\');this.src=fb;}"') :
             ('data-src="' + esc(imgSrc) + '"' + (fbSrc ? (' data-fallback="' + esc(fbSrc) + '"') : ''));
 
@@ -205,7 +210,7 @@
                     '<div class="card-ph-title">' + esc(movie.name) + '</div>' +
                     (movie.year ? ('<div class="card-ph-year">' + esc(movie.year) + '</div>') : '') +
                 '</div>' +
-                '<img class="card-poster" ' + imgAttr + ' alt="">' +
+                '<img class="card-poster' + (cachedImg ? ' loaded' : '') + '" ' + imgAttr + ' alt="">' +
                 '<div class="card-top-badges">' +
                     '<div class="card-flags-col">' + renderMiniFlagsHtml(movie.lang) + '</div>' +
                     ratingHtml +
@@ -293,7 +298,9 @@
         var qStr = String(ch.quality || '').toUpperCase();
         var hasHD = (qStr === 'HD' || qStr === 'FHD' || qStr === '4K') || /\b(fhd|hd|4k)\b/i.test(String(ch.name || '')) || !!ch.isHD;
         var hdText = (qStr === 'FHD' || /\bfhd\b/i.test(String(ch.name || ''))) ? 'FHD' : ((qStr === '4K' || /\b4k\b/i.test(String(ch.name || ''))) ? '4K' : 'HD');
-        var logoImgHtml = ch.logo ? ('<img class="channel-logo-img" data-src="' + esc(ch.logo) + '" alt="">') : '';
+        var logoImgHtml = ch.logo ? (loadedImgUrls[ch.logo] ?
+            ('<img class="channel-logo-img loaded" src="' + esc(ch.logo) + '" alt="">') :
+            ('<img class="channel-logo-img" data-src="' + esc(ch.logo) + '" alt="">')) : '';
         var tricolorHtml = brand.isVtv ? '<div class="vtv-tricolor"><span class="vtv-c-r"></span><span class="vtv-c-g"></span><span class="vtv-c-b"></span></div>' : '';
 
         var chNum = ch.num ? (ch.num < 10 ? ('0' + ch.num) : String(ch.num)) : '';
@@ -321,13 +328,12 @@
 
     // ==================== CONFIG & CONSTANTS ====================
     var NAV_ITEMS = [
+        // Three content sections (Phim / Truyền hình / Bóng đá) + Trang chủ hub; Tìm kiếm & Của tôi are tools
         { id: 'search', iconKey: 'search', label: 'Tìm kiếm', view: 'search' },
-        { id: 'home', iconKey: 'home', label: 'Trang chủ', view: 'home' },
-        { id: 'phim-le', iconKey: 'film', label: 'Phim lẻ', view: 'browse', typeSlug: 'phim-le', title: 'Phim Lẻ Tuyển Chọn' },
-        { id: 'phim-bo', iconKey: 'series', label: 'Phim bộ', view: 'browse', typeSlug: 'phim-bo', title: 'Phim Bộ Hot' },
-        { id: 'thuyet-minh', iconKey: 'mic', label: 'Thuyết minh', view: 'browse', typeSlug: 'phim-le', defaultLang: 'thuyet-minh', title: 'Phim Thuyết Minh & Lồng Tiếng' },
-        { id: 'hoat-hinh', iconKey: 'anime', label: 'Hoạt hình', view: 'browse', typeSlug: 'hoat-hinh', title: 'Hoạt Hình & Anime' },
-        { id: 'livetv', iconKey: 'livetv', label: 'Truyền hình', view: 'livetv' },
+        { id: 'home', iconKey: 'home', label: 'Trang chủ', view: 'home', homeMode: 'hub' },
+        { id: 'phim', iconKey: 'film', label: 'Phim', view: 'home', homeMode: 'movies' },
+        { id: 'livetv', iconKey: 'livetv', label: 'Truyền hình', view: 'livetv', liveTitle: 'Truyền Hình Trực Tuyến' },
+        { id: 'bongda', iconKey: 'football', label: 'Bóng đá', view: 'livetv', liveGroup: 'sports', liveTitle: 'Bóng Đá & Thể Thao' },
         { id: 'mylist', iconKey: 'mylist', label: 'Của tôi', view: 'mylist' }
     ];
 
@@ -464,6 +470,9 @@
         liveLoaded: false,
         liveLoading: false,
         liveGroupIdx: 0,
+        liveLocked: false,      // true on 'Bóng đá' (Live TV locked to sports)
+        liveTvGroupIdx: 0,
+        homeMode: 'hub',        // 'hub' = Trang chủ (mixed), 'movies' = Phim
         liveFiltered: [],
         liveZone: 'grid', // 'groups' | 'grid'
         liveGridIdx: 0,
@@ -560,6 +569,15 @@
         renderSidebar();
 
         if (nav.view === 'home') {
+            var newMode = nav.homeMode || 'hub';
+            if (state.homeMode !== newMode) {
+                state.homeMode = newMode;
+                state.homeZone = 'hero';
+                state.homeRowIdx = 0;
+                state.homeColIdx = 0;
+                var homeTrack = document.getElementById('home-rows-track');
+                if (homeTrack) setTranslate(homeTrack, 0, 0);
+            }
             if (!state.homeData) {
                 loadHomeFresh(true);
             } else {
@@ -584,6 +602,18 @@
             state.searchZone = 'keyboard';
             renderSearchAll();
         } else if (nav.view === 'livetv') {
+            // 'Bóng đá' is the Live TV view locked to the sports group
+            var wasLocked = state.liveLocked;
+            state.liveLocked = !!nav.liveGroup;
+            if (state.liveLocked) {
+                if (!wasLocked) state.liveTvGroupIdx = state.liveGroupIdx;
+                state.liveGroupIdx = liveGroupIndex(nav.liveGroup);
+            } else if (wasLocked) {
+                state.liveGroupIdx = state.liveTvGroupIdx || 0;
+            }
+            if (wasLocked !== state.liveLocked) state.liveGridIdx = 0;
+            var liveTitleEl = document.querySelector('#view-livetv .page-title-live h2');
+            if (liveTitleEl) liveTitleEl.textContent = nav.liveTitle || 'Truyền Hình Trực Tuyến';
             state.liveZone = 'grid';
             ensureLiveTVLoaded();
         } else if (nav.view === 'mylist') {
@@ -613,7 +643,59 @@
     }
 
     // ==================== VIEW 1: HOME ====================
+    // Live channels for the Trang chủ hub (loaded once, in the background)
+    function ensureHubChannels() {
+        if (state.liveLoaded || state.hubChannelsLoading) return;
+        state.hubChannelsLoading = true;
+        TPIptv.fetchChannels(function (err, list) {
+            state.hubChannelsLoading = false;
+            if (!err && list && list.length > 0 && !state.liveLoaded) {
+                state.liveAllChannels = list;
+                state.liveLoaded = true;
+            }
+            if (state.homeMode === 'hub' && state.homeData) refreshHomeDynamicRows();
+        });
+    }
+
+    function buildHubRows(data, recs) {
+        var rows = [];
+        var cont = TPStorage.getContinueWatching();
+        if (cont.length > 0) {
+            rows.push({ id: 'continue', title: 'Đang Xem Tiếp', badge: 'Tiếp tục từ chỗ dừng', items: cont, showProgress: true });
+        }
+        var all = state.liveAllChannels || [];
+        if (!all.length) ensureHubChannels();
+        var favCh = all.length ? TPIptv.filterByGroup(all, 'fav') : [];
+        if (favCh.length) {
+            rows.push({ id: 'hub-fav-ch', kind: 'channels', title: 'Kênh Yêu Thích Của Bạn', badge: 'Xem ngay', items: favCh.slice(0, 15) });
+        }
+        var top10List = (data.topWeek && data.topWeek.length > 0) ? data.topWeek : (data.top10 || []);
+        if (top10List.length > 0) {
+            rows.push({ id: 'top10', title: data.top10Title || 'Top 10 Thịnh Hành Tuần', badge: 'Phim', badgeHot: true, items: top10List.slice(0, 10), top10: true });
+        }
+        var featured = all.length ? TPIptv.filterByGroup(all, 'featured') : [];
+        if (!featured.length) featured = all.slice(0, 15);
+        if (featured.length) {
+            rows.push({ id: 'hub-live', kind: 'channels', title: 'Truyền Hình Đang Phát', badge: 'Trực tiếp', items: featured.slice(0, 15) });
+        }
+        var sports = all.length ? TPIptv.filterByGroup(all, 'sports') : [];
+        if (sports.length) {
+            rows.push({ id: 'hub-sports', kind: 'channels', title: 'Bóng Đá & Thể Thao', badge: 'Trực tiếp', items: sports.slice(0, 15) });
+        }
+        if (recs && recs.length > 0) {
+            rows.push({ id: 'recommend', title: 'Dành Riêng Cho Bạn', badge: 'Gợi ý theo gu xem', items: recs });
+        }
+        if (data.chieuRap && data.chieuRap.length > 0) {
+            rows.push({ id: 'chieurap', title: 'Phim Chiếu Rạp Bom Tấn', badge: 'Rạp Việt & Quốc tế', badgeHot: true, items: data.chieuRap });
+        }
+        if (data.dubbed && data.dubbed.length > 0) {
+            rows.push({ id: 'dubbed', title: 'Thuyết Minh & Lồng Tiếng', badge: 'Nghe trực tiếp Tiếng Việt', items: data.dubbed });
+        }
+        return rows;
+    }
+
     function buildHomeRows(data, recs) {
+        if (state.homeMode === 'hub') return buildHubRows(data, recs);
         var rows = [];
         var cont = TPStorage.getContinueWatching();
         if (cont.length > 0) {
@@ -667,30 +749,73 @@
         return rows;
     }
 
-    function renderHomeRowsDOM() {
-        var track = document.getElementById('home-rows-track');
-        if (!track) return;
-        var html = '';
-        for (var r = 0; r < state.homeRows.length; r++) {
-            var row = state.homeRows[r];
-            var cardsHtml = '';
-            for (var c = 0; c < row.items.length; c++) {
+    function homeRowSignature(row) {
+        var parts = [row.id, row.kind || 'movies', row.title, row.badge || ''];
+        for (var i = 0; i < row.items.length; i++) {
+            var it = row.items[i];
+            parts.push(row.kind === 'channels' ? (it.id + ':' + (it.flaky ? 1 : 0)) : (it.slug + ':' + (row.showProgress ? (it.pct || 0) : '')));
+        }
+        return parts.join('|');
+    }
+
+    function buildHomeRowHtml(row, r) {
+        var cardsHtml = '';
+        for (var c = 0; c < row.items.length; c++) {
+            if (row.kind === 'channels') {
+                cardsHtml += buildChannelCardHtml(row.items[c], false);
+            } else {
                 cardsHtml += buildMovieCardHtml(row.items[c], {
                     top10Rank: row.top10 ? (c + 1) : 0,
                     showProgress: !!row.showProgress
                 });
             }
-            html += '<div class="movie-row" id="home-row-' + r + '">' +
-                '<div class="row-header">' +
-                    '<div class="row-title">' + esc(row.title) + '</div>' +
-                    (row.badge ? ('<div class="row-subtitle">' + esc(row.badge) + '</div>') : '') +
-                '</div>' +
-                '<div class="row-cards-viewport">' +
-                    '<div class="row-cards-track" id="home-row-track-' + r + '">' + cardsHtml + '</div>' +
-                '</div>' +
-            '</div>';
         }
-        track.innerHTML = html;
+        return '<div class="movie-row' + (row.kind === 'channels' ? ' channel-row' : '') + '" id="home-row-' + r + '">' +
+            '<div class="row-header">' +
+                '<div class="row-title">' + esc(row.title) + '</div>' +
+                (row.badge ? ('<div class="row-subtitle">' + esc(row.badge) + '</div>') : '') +
+            '</div>' +
+            '<div class="row-cards-viewport">' +
+                '<div class="row-cards-track" id="home-row-track-' + r + '">' + cardsHtml + '</div>' +
+            '</div>' +
+        '</div>';
+    }
+
+    // Re-uses the DOM of rows whose content did not change, so posters that already loaded
+    // stay on screen instead of the whole page flashing and re-downloading.
+    function renderHomeRowsDOM() {
+        var track = document.getElementById('home-rows-track');
+        if (!track) return;
+        var oldBySig = {};
+        var oldRows = track.children;
+        for (var o = 0; o < oldRows.length; o++) {
+            var sigOld = oldRows[o].getAttribute('data-sig');
+            if (sigOld) oldBySig[sigOld] = oldRows[o];
+        }
+        var frag = document.createDocumentFragment();
+        var tmp = document.createElement('div');
+        for (var r = 0; r < state.homeRows.length; r++) {
+            var row = state.homeRows[r];
+            var sig = homeRowSignature(row);
+            var el = oldBySig[sig];
+            if (el) {
+                delete oldBySig[sig];
+                el.id = 'home-row-' + r;
+                var t = el.querySelector('.row-cards-track');
+                if (t) t.id = 'home-row-track-' + r;
+                var focusedOld = el.querySelectorAll('.focused, .top10-focused');
+                for (var f = 0; f < focusedOld.length; f++) {
+                    focusedOld[f].className = focusedOld[f].className.replace(/\b(top10-)?focused\b/g, '').trim();
+                }
+            } else {
+                tmp.innerHTML = buildHomeRowHtml(row, r);
+                el = tmp.firstChild;
+                el.setAttribute('data-sig', sig);
+            }
+            frag.appendChild(el);
+        }
+        track.innerHTML = '';
+        track.appendChild(frag);
     }
 
     // Smooth Dual-Layer Crossfade Hero Backdrop (zero blank flash!)
@@ -823,21 +948,23 @@
         if (state.homeColIdx >= row.items.length) state.homeColIdx = row.items.length - 1;
         if (state.homeColIdx < 0) state.homeColIdx = 0;
 
-        // Vertical scroll: 378px row height + 14px margin = 392px
-        var rowY = -(state.homeRowIdx * 392);
+        // Vertical scroll: rows can have different heights (movie rows vs channel rows)
+        var rowEl = document.getElementById('home-row-' + state.homeRowIdx);
+        var rowY = rowEl ? -rowEl.offsetTop : -(state.homeRowIdx * 392);
         setTranslate(rowsTrack, 0, rowY);
 
+        var isChRow = row.kind === 'channels';
         var cardTrack = document.getElementById('home-row-track-' + state.homeRowIdx);
         if (cardTrack) {
-            var cards = cardTrack.querySelectorAll('.card');
+            var cards = cardTrack.querySelectorAll(isChRow ? '.channel-card' : '.card');
             if (cards[state.homeColIdx]) {
                 cards[state.homeColIdx].className += ' focused';
                 if (row.top10 && cards[state.homeColIdx].parentNode) {
                     cards[state.homeColIdx].parentNode.className += ' top10-focused';
                 }
             }
-            var stride = row.top10 ? 304 : 226;
-            var visibleCols = row.top10 ? 5 : 7;
+            var stride = isChRow ? 344 : (row.top10 ? 304 : 226);
+            var visibleCols = isChRow ? 4 : (row.top10 ? 5 : 7);
             var maxOffset = Math.max(0, (row.items.length - visibleCols) * stride);
             var targetX = Math.max(0, (state.homeColIdx - 1) * stride);
             if (targetX > maxOffset) targetX = maxOffset;
@@ -845,6 +972,10 @@
         }
 
         activateHomeVisibleImages(state.homeRowIdx, state.homeColIdx);
+        if (isChRow) {
+            if (cardTrack) activateLazyRange(cardTrack, 'img.channel-logo-img', 0, state.homeColIdx + 6);
+            return;
+        }
 
         // Debounced hero crossfade update + 500ms detail prefetch
         var focusedMovie = row.items[state.homeColIdx];
@@ -877,7 +1008,15 @@
     function refreshHomeDynamicRows() {
         if (!state.homeData) return;
         TPRecommend.buildRecommendations(state.homeData.pool, function (recs) {
+            var curRow = state.homeRows[state.homeRowIdx];
+            var curId = curRow ? curRow.id : null;
             state.homeRows = buildHomeRows(state.homeData, recs);
+            // Rows may be added above (e.g. channels finished loading): keep focus on the same row
+            if (curId) {
+                for (var i = 0; i < state.homeRows.length; i++) {
+                    if (state.homeRows[i].id === curId) { state.homeRowIdx = i; break; }
+                }
+            }
             renderHomeRowsDOM();
             if (state.focusArea === 'home') updateHomeFocus();
         });
@@ -964,6 +1103,12 @@
                 updateHomeFocus();
             }
         } else if (code === 13) {
+            if (row.kind === 'channels') {
+                openLiveChannelAt(row.items, state.homeColIdx, function () {
+                    refreshHomeDynamicRows();
+                });
+                return;
+            }
             var m = row.items[state.homeColIdx];
             if (m) openDetail(m.slug, 'home', false, m);
         }
@@ -1405,6 +1550,13 @@
         });
     }
 
+    function liveGroupIndex(groupId) {
+        for (var i = 0; i < TPIptv.GROUPS.length; i++) {
+            if (TPIptv.GROUPS[i].id === groupId) return i;
+        }
+        return 0;
+    }
+
     function applyLiveGroupFilter() {
         var grp = TPIptv.GROUPS[state.liveGroupIdx] || TPIptv.GROUPS[0];
         state.liveFiltered = TPIptv.filterByGroup(state.liveAllChannels, grp.id);
@@ -1442,7 +1594,8 @@
     function updateLiveTVFocus() {
         var isActive = (state.focusArea === 'livetv');
         var grpEl = document.getElementById('livetv-groups');
-        if (grpEl) {
+        if (grpEl) grpEl.style.display = state.liveLocked ? 'none' : '';
+        if (grpEl && !state.liveLocked) {
             var gHtml = '';
             for (var i = 0; i < TPIptv.GROUPS.length; i++) {
                 var grp = TPIptv.GROUPS[i];
@@ -1509,7 +1662,7 @@
 
         var cols = 5;
         if (!state.liveFiltered.length) {
-            if (code === 38) { state.liveZone = 'groups'; updateLiveTVFocus(); }
+            if (code === 38 && !state.liveLocked) { state.liveZone = 'groups'; updateLiveTVFocus(); }
             else if (code === 37) openSidebar();
             return;
         }
@@ -1534,7 +1687,7 @@
             if (state.liveGridIdx + 1 < state.liveFiltered.length) { state.liveGridIdx++; updateLiveTVFocus(); }
         } else if (code === 38) {
             if (state.liveGridIdx >= cols) { state.liveGridIdx -= cols; updateLiveTVFocus(); }
-            else { state.liveZone = 'groups'; updateLiveTVFocus(); }
+            else if (!state.liveLocked) { state.liveZone = 'groups'; updateLiveTVFocus(); }
         } else if (code === 40) {
             if (state.liveGridIdx + cols < state.liveFiltered.length) { state.liveGridIdx += cols; updateLiveTVFocus(); }
         } else if (code === 13) {
@@ -2190,6 +2343,7 @@
             else {
                 try {
                     if (window.tizen && tizen.application) tizen.application.getCurrentApplication().exit();
+                    else if (window.TanTVAndroid && TanTVAndroid.exit) TanTVAndroid.exit();
                 } catch (e) {}
                 closeExitModal();
             }

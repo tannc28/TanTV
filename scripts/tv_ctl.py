@@ -12,8 +12,8 @@ Commands:
 Tizen 3.0 notes:
 - Always uses ONE SDB socket at a time with 1-1.5s gaps between operations.
 - Debug launch MUST pass trailing ' 0' (`0 debug TanTV00001.TanTV 0`).
-- Re-installing with a newly generated ephemeral author cert requires uninstalling first
-  (`0 vd_appuninstall TanTV00001`) to avoid Samsung install error [118].
+- `install` installs over the existing app (keeps data) when the package is signed with the same
+  author key; only if that fails it uninstalls first (Samsung error [118], wipes app data).
 """
 
 import base64
@@ -253,30 +253,39 @@ def cmd_check(tv_ip):
     print("  SDB Port 26101: OPEN")
 
 
-def cmd_install(tv_ip, wgt_path):
-    if not os.path.exists(wgt_path):
-        raise SystemExit("WGT not found: %s (run `npm run build` first)" % wgt_path)
-    remote = "/home/owner/share/tmp/sdk_tools/tantv.wgt"
-
-    c0 = FastSDB(tv_ip)
-    c0.connect()
-    out_u = c0.shell("0 vd_appuninstall %s" % PKG_ID, timeout=60)
-    c0.close()
-    print(out_u.strip())
-    time.sleep(1.5)
-
+def _push_and_install(tv_ip, wgt_path, remote):
     c1 = FastSDB(tv_ip)
     c1.connect()
     c1.push(wgt_path, remote)
     c1.close()
     time.sleep(1.5)
-
     c2 = FastSDB(tv_ip)
     c2.connect()
     out_i = c2.shell("0 vd_appinstall %s %s" % (PKG_ID, remote), timeout=120)
     c2.close()
-    print(out_i.strip())
+    return out_i
+
+
+def cmd_install(tv_ip, wgt_path):
+    if not os.path.exists(wgt_path):
+        raise SystemExit("WGT not found: %s (run `npm run build` first)" % wgt_path)
+    remote = "/home/owner/share/tmp/sdk_tools/tantv.wgt"
+
+    # 1. Install over the existing app: keeps watch history / favourites.
+    #    Works whenever the package is signed with the same author key (scripts/build.js).
+    out_i = _push_and_install(tv_ip, wgt_path, remote)
     if "install completed" not in out_i:
+        # 2. Different author key (e.g. first install from another machine): uninstall, then install.
+        print("Install over failed (author key changed?). Uninstalling first: this WIPES app data.")
+        time.sleep(1.5)
+        c0 = FastSDB(tv_ip)
+        c0.connect()
+        print(c0.shell("0 vd_appuninstall %s" % PKG_ID, timeout=60).strip())
+        c0.close()
+        time.sleep(1.5)
+        out_i = _push_and_install(tv_ip, wgt_path, remote)
+    if "install completed" not in out_i:
+        print(out_i.strip())
         raise SystemExit("Install failed!")
     print("\nSUCCESS: %s installed on %s" % (APP_ID, tv_ip))
 

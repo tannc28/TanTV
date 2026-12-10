@@ -7,7 +7,10 @@
     "audit": "node scripts/audit.js",
     "check": "node scripts/audit.js",
     "preview": "node scripts/preview.js",
-    "build": "node scripts/build_wgt.js"
+    "build": "node scripts/build.js --platform tizen",
+    "build:web": "node scripts/build.js --platform web",
+    "build:tizen": "node scripts/build.js --platform tizen",
+    "build:android": "node scripts/build.js --platform android"
   },
   "dependencies": {
     "jszip": "^3.10.2",

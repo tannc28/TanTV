@@ -2,12 +2,14 @@
 var TPApi = (function () {
     'use strict';
 
-    var BASE = 'https://phimapi.com';
-    var IMG_CDN = 'https://phimimg.com/';
+    // Source URLs can be overridden remotely via config/sources.json (see js/remote.js)
+    var R = window.TPRemote || { get: function (k, d) { return d; } };
+    var BASE = R.get('kkphim.api', 'https://phimapi.com').replace(/\/+$/, '');
+    var IMG_CDN = R.get('kkphim.img', 'https://phimimg.com/');
     var NGUONC_BASE = 'https://phim.nguonc.com/api';
-    var TMDB_TRENDING_URL = 'https://94c8cb9f702d-tmdb-addon.baby-beamup.club/catalog/movie/tmdb.trending.json';
-    var TMDB_TOP_URL = 'https://94c8cb9f702d-tmdb-addon.baby-beamup.club/catalog/movie/tmdb.top.json';
-    var CINEMETA_TOP_URL = 'https://cinemeta-catalogs.strem.io/top/catalog/movie/top.json';
+    var TMDB_TRENDING_URL = R.get('rankings.tmdbTrending', 'https://94c8cb9f702d-tmdb-addon.baby-beamup.club/catalog/movie/tmdb.trending.json');
+    var TMDB_TOP_URL = R.get('rankings.tmdbTop', 'https://94c8cb9f702d-tmdb-addon.baby-beamup.club/catalog/movie/tmdb.top.json');
+    var CINEMETA_TOP_URL = R.get('rankings.cinemetaTop', 'https://cinemeta-catalogs.strem.io/top/catalog/movie/top.json');
 
     var CACHE_TTL = 5 * 60 * 1000;
     var DETAIL_CACHE_TTL = 10 * 60 * 1000;
@@ -70,8 +72,9 @@ var TPApi = (function () {
     function parseLangFlags(langStr) {
         var raw = String(langStr || '');
         var low = raw.toLowerCase();
-        var hasTM = low.indexOf('thuyết minh') !== -1 || low.indexOf('thuyet minh') !== -1 || low.indexOf('tm') !== -1;
-        var hasLT = low.indexOf('lồng tiếng') !== -1 || low.indexOf('long tieng') !== -1 || low.indexOf('lt') !== -1;
+        // Short codes only as whole words ('tm', 'lt'), so names like 'html'/'multi' don't match
+        var hasTM = low.indexOf('thuyết minh') !== -1 || low.indexOf('thuyet minh') !== -1 || /(^|[^a-z])tm([^a-z]|$)/.test(low);
+        var hasLT = low.indexOf('lồng tiếng') !== -1 || low.indexOf('long tieng') !== -1 || /(^|[^a-z])lt([^a-z]|$)/.test(low);
         var hasVS = low.indexOf('vietsub') !== -1 || low.indexOf('phụ đề') !== -1 || (!hasTM && !hasLT && raw.length > 0);
         var list = [];
         if (hasVS) list.push({ code: 'VS', label: 'Vietsub', cls: 'vs' });
@@ -291,6 +294,16 @@ var TPApi = (function () {
                     flags: parseLangFlags(sname),
                     episodes: eps
                 });
+            }
+        }
+        // KKPhim often names its only server 'Vietsub' even when the movie is dubbed/narrated
+        // (movie.lang = 'Thuyết Minh'). Trust movie.lang when it names exactly one language.
+        if (servers.length === 1) {
+            var movieLang = parseLangFlags(m.lang);
+            if (movieLang.list.length === 1 && servers[0].flags.list.length === 1 &&
+                movieLang.list[0].code !== servers[0].flags.list[0].code) {
+                servers[0].name = movieLang.list[0].label;
+                servers[0].flags = movieLang;
             }
         }
         return { movie: movie, servers: servers };

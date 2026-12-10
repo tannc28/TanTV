@@ -946,3 +946,109 @@
 .drawer-ch-item.focused .drawer-ch-quality {
     color: rgba(9, 10, 15, 0.48);
 }
+
+/* ==================== SCRUB MODE (UP on HUD) ==================== */
+#player-hud .progress-wrap.scrubbing .progress-bar-bg {
+    height: 10px;
+    border-radius: 5px;
+    background: rgba(255, 255, 255, 0.30);
+}
+
+#player-hud .progress-wrap.scrubbing #hud-progress-dot {
+    top: -4px;
+}
+
+#hud-scrub-marker {
+    position: absolute;
+    top: -9px;
+    width: 6px;
+    height: 28px;
+    margin-left: -3px;
+    border-radius: 3px;
+    background: #ffffff;
+    box-shadow: 0 0 0 3px rgba(229, 9, 20, 0.85), 0 4px 14px rgba(0, 0, 0, 0.8);
+}
+
+#hud-scrub-bubble {
+    position: absolute;
+    bottom: 34px;
+    width: 300px;
+    margin-left: -150px;
+    text-align: center;
+    pointer-events: none;
+}
+
+#hud-scrub-bubble .scrub-thumb {
+    width: 300px;
+    height: 169px;
+    border-radius: 10px;
+    overflow: hidden;
+    background: #0b0c10;
+    border: 3px solid #ffffff;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.8);
+    margin-bottom: 10px;
+    position: relative;
+}
+
+#hud-scrub-bubble .scrub-thumb img,
+#hud-scrub-bubble .scrub-thumb canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+#hud-scrub-bubble .scrub-thumb .scrub-thumb-wait {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    margin-top: -12px;
+    font-size: 17px;
+    color: rgba(255, 255, 255, 0.55);
+}
+
+#hud-scrub-bubble .scrub-time {
+    display: inline-block;
+    padding: 6px 16px;
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.82);
+    font-size: 26px;
+    font-weight: 700;
+    color: #ffffff;
+    font-variant-numeric: tabular-nums;
+}
+
+#hud-scrub-bubble .scrub-delta {
+    margin-top: 6px;
+    font-size: 17px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.72);
+}
+
+/* Buttons lose their focus highlight while the timeline has focus */
+#hud-controls.scrub-mode .hud-btn.focused {
+    background: rgba(255, 255, 255, 0.10);
+    border-color: rgba(255, 255, 255, 0.18);
+    color: rgba(255, 255, 255, 0.88);
+    -webkit-transform: none;
+    transform: none;
+    box-shadow: none;
+}
+
+#hud-controls.scrub-mode .hud-btn.focused .hud-btn-ico {
+    color: inherit;
+}
+
+/* Language version currently playing */
+.hud-btn.is-current {
+    box-shadow: inset 0 0 0 2px #e50914;
+}
+
+.hud-btn.is-current .hud-btn-label:after {
+    content: ' ●';
+    color: #e50914;
+}
+
+.hud-btn.focused.is-current {
+    box-shadow: inset 0 0 0 3px #e50914, 0 12px 32px rgba(0, 0, 0, 0.68);
+}

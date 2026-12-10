@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "updated": "2026-12-10",
+  "notice": "",
+  "kkphim": {
+    "api": "https://phimapi.com",
+    "img": "https://phimimg.com/"
+  },
+  "rankings": {
+    "tmdbTrending": "https://94c8cb9f702d-tmdb-addon.baby-beamup.club/catalog/movie/tmdb.trending.json",
+    "tmdbTop": "https://94c8cb9f702d-tmdb-addon.baby-beamup.club/catalog/movie/tmdb.top.json",
+    "cinemetaTop": "https://cinemeta-catalogs.strem.io/top/catalog/movie/top.json"
+  },
+  "iptv": {
+    "playlists": [
+      "https://iptv-org.github.io/iptv/countries/vn.m3u",
+      "https://iptv-org.github.io/iptv/languages/vie.m3u"
+    ],
+    "blockedUrlPatterns": [],
+    "backups": {
+      "vtv2.vn": "https://dethich.pw/vtv2/index.m3u8"
+    }
+  }
+}

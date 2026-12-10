@@ -1,0 +1,153 @@
+# TanTV CI/CD
+#  - every push / PR: ES5 + Tizen 3.0 audit, then build Web, Samsung Tizen (.wgt) and Android TV (.apk)
+#  - push to main: publish the web build to GitHub Pages (this is also what installed TVs /
+#    Android boxes update themselves from, see js/boot.js) and create a GitHub Release with the
+#    .wgt and .apk. Pages is only updated when ALL builds pass, so a broken build never reaches TVs.
+#
+# Secrets (Settings > Secrets and variables > Actions):
+#   TIZEN_AUTHOR_KEY           JSON {keyPem, certPem}: the Tizen author key (same key = updates install over the old app)
+#   ANDROID_KEYSTORE_B64       base64 of the PKCS12 release keystore (alias "tantv")
+#   ANDROID_KEYSTORE_PASSWORD  its password
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  VERSION: 1.0.${{ github.run_number }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: ES5 / Tizen 3.0 compatibility audit
+        run: node scripts/audit.js
+      - name: Validate config/sources.json
+        run: node -e "const c=require('./config/sources.json'); if(typeof c.version!=='number') throw new Error('sources.json needs a numeric version')"
+
+  web:
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node scripts/build.js --platform web --version "$VERSION" --sha "$GITHUB_SHA"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist/web
+
+  tizen:
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install --no-audit --no-fund
+      - name: Build & sign .wgt
+        env:
+          TIZEN_AUTHOR_KEY: ${{ secrets.TIZEN_AUTHOR_KEY }}
+        run: |
+          if [ -z "$TIZEN_AUTHOR_KEY" ]; then echo "::warning::TIZEN_AUTHOR_KEY secret missing: using a throwaway key (TVs must uninstall before updating)"; fi
+          node scripts/build.js --platform tizen --version "$VERSION" --sha "$GITHUB_SHA"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tizen
+          path: dist/TanTV-${{ env.VERSION }}.wgt
+          if-no-files-found: error
+
+  android:
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node scripts/build.js --platform android --version "$VERSION" --sha "$GITHUB_SHA"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.10.2
+      - name: Restore release keystore
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_B64" ]; then
+            echo "$ANDROID_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.p12"
+            echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
+          else
+            echo "::warning::ANDROID_KEYSTORE_B64 secret missing: APK signed with a debug key"
+          fi
+      - name: Build APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          VERSION_NAME: ${{ env.VERSION }}
+          VERSION_CODE: ${{ github.run_number }}
+        run: |
+          gradle -p android assembleRelease --no-daemon
+          mkdir -p dist
+          cp android/app/build/outputs/apk/release/app-release.apk "dist/TanTV-$VERSION.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: dist/TanTV-${{ env.VERSION }}.apk
+          if-no-files-found: error
+
+  deploy-pages:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [web, tizen, android]
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
+  release:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [deploy-pages]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSION" out/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "TanTV $VERSION" \
+            --notes "Tự động build từ ${GITHUB_SHA:0:7}.
+
+          - **Samsung Tizen**: \`TanTV-$VERSION.wgt\` (cài bằng scripts/tv_ctl.py install)
+          - **Android TV**: \`TanTV-$VERSION.apk\`
+          - **Web**: https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/
+
+          TV và Android đã cài sẽ tự lên bản này khi mở lại app."

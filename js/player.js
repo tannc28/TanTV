@@ -12,6 +12,11 @@ var TPPlayer = (function () {
     var LIVE_BUFFER_FOR_RESUME_SEC = 8;
     // Hide brief mid-playback rebuffer blips: only show the spinner if a stall lasts this long
     var REBUFFER_SPINNER_DELAY_MS = 900;
+    // Repeated LEFT/RIGHT presses are merged into ONE seekTo after the user pauses this long.
+    // Firing seekTo on every press (while the previous seek is still running) made AVPlay
+    // jump back and forth, and oncurrentplaytime kept dragging the bar back to the old time.
+    var SEEK_COMMIT_DELAY_MS = 550;
+    var SEEK_GUARD_MS = 10000;
 
     var active = false;
     var mode = 'vod'; // 'vod' | 'live'
@@ -39,6 +44,18 @@ var TPPlayer = (function () {
     var liveReconnectTimer = null;
     var rebufferTimer = null;
 
+    // Seek state
+    var seekPendingMs = -1;     // target chosen by the user but not yet sent to the engine
+    var seekCommitTimer = null;
+    var seekInFlight = false;   // engine is seeking; ignore stale play-time callbacks meanwhile
+    var seekGuardTimer = null;
+
+    // Scrub mode (UP on the HUD): move a marker along the timeline, OK to jump there
+    var scrubbing = false;
+    var scrubTargetMs = 0;
+    var scrubLastKeyTs = 0;
+    var scrubRepeat = 0;
+
     var aspectFull = true;
     var hudVisible = true;
     var hudTimer = null;
@@ -55,6 +72,9 @@ var TPPlayer = (function () {
     var hudButtons = [];
     var onCloseCallback = null;
     var html5El = null;
+    var hlsInstance = null;       // hls.js engine for browsers / Android WebView without native HLS
+    var hlsJsState = 'none';      // 'none' | 'loading' | 'ready' | 'failed'
+    var hlsJsWaiters = [];
     var playToken = 0;
 
     /* Minimal inline geometric SVG fallbacks in case window.TPIcons is unavailable */
@@ -287,7 +307,8 @@ var TPPlayer = (function () {
                 hintsEl.innerHTML =
                     hintItem(kbd(icon('chevron-left', 12)) + kbd(icon('chevron-right', 12)), 'Tua 15s') +
                     hintItem(kbd('OK'), 'Tạm dừng / Phát') +
-                    hintItem(kbd(icon('chevron-up', 12)), 'Ẩn điều khiển') +
+                    hintItem(kbd(icon('chevron-up', 12)), 'Tua nhanh') +
+                    hintItem(kbd(icon('chevron-down', 12)), 'Ẩn điều khiển') +
                     hintItem(kbd('BACK'), 'Thoát');
             }
         }
@@ -330,10 +351,18 @@ var TPPlayer = (function () {
                 hudButtons.push({ id: 'next', kind: 'pill', icon: 'next', icoSize: 17, label: 'Tập tiếp' });
             }
             if (servers.length > 1) {
-                var nextSrv = servers[(serverIdx + 1) % servers.length];
-                var nextFlags = (window.TPApi && TPApi.parseLangFlags) ? TPApi.parseLangFlags(nextSrv.name) : {};
-                var langIco = (nextFlags.hasTM || nextFlags.hasLT) ? 'mic' : 'subtitles';
-                hudButtons.push({ id: 'switchlang', kind: 'pill', icon: langIco, icoSize: 17, label: shortServerName(nextSrv.name) });
+                // One pill per audio/subtitle version: OK switches instantly and keeps the position
+                for (var li = 0; li < servers.length && li < 4; li++) {
+                    var lf = (window.TPApi && TPApi.parseLangFlags) ? TPApi.parseLangFlags(servers[li].name) : {};
+                    hudButtons.push({
+                        id: 'lang:' + li,
+                        kind: 'pill',
+                        icon: (lf.hasTM || lf.hasLT) ? 'mic' : 'subtitles',
+                        icoSize: 17,
+                        label: shortServerName(servers[li].name),
+                        isCurrent: li === serverIdx
+                    });
+                }
             }
             if (eps.length > 1 || servers.length > 1) {
                 hudButtons.push({ id: 'drawer', kind: 'pill', icon: 'episodes', icoSize: 17, label: 'Danh sách tập' });
@@ -354,6 +383,7 @@ var TPPlayer = (function () {
             }
             var cls = 'hud-btn hud-btn-' + btn.kind;
             if (btn.isFav) cls += ' is-fav';
+            if (btn.isCurrent) cls += ' is-current';
             if (i === hudFocusIdx) cls += ' focused';
             var inner = '<span class="hud-btn-ico">' + icon(btn.icon, btn.icoSize) + '</span>';
             if (btn.label) {
@@ -378,6 +408,7 @@ var TPPlayer = (function () {
     }
 
     function hideHud() {
+        if (scrubbing) return;
         if (!playing && !drawerOpen) return;
         hudVisible = false;
         var hud = document.getElementById('player-hud');
@@ -435,6 +466,12 @@ var TPPlayer = (function () {
     function stopCurrentEngine() {
         clearPrepareWatchdog();
         clearRebufferTimer();
+        resetSeekState();
+        if (scrubbing) {
+            scrubbing = false;
+            renderScrub();
+        }
+        previewStop();
         clearLiveReconnect();
         if (useAV) {
             var st = '';
@@ -445,11 +482,20 @@ var TPPlayer = (function () {
             if (st !== 'NONE') {
                 try { webapis.avplay.close(); } catch (e2) {}
             }
-        } else if (html5El) {
+        }
+        if (hlsInstance) {
+            try { hlsInstance.destroy(); } catch (eH) {}
+            hlsInstance = null;
+        }
+        if (html5El) {
             try {
+                html5El.onwaiting = null;
+                html5El.onplaying = null;
+                html5El.onended = null;
                 html5El.onloadedmetadata = null;
                 html5El.ontimeupdate = null;
                 html5El.onerror = null;
+                html5El.onseeked = null;
                 html5El.pause();
                 html5El.removeAttribute('src');
                 html5El.load();
@@ -466,6 +512,72 @@ var TPPlayer = (function () {
                 aspectFull ? 'PLAYER_DISPLAY_MODE_FULL_SCREEN' : 'PLAYER_DISPLAY_MODE_LETTER_BOX'
             );
         } catch (e) {}
+    }
+
+    // End of stream: live streams reconnect, VOD continues with the next episode or closes
+    function handleStreamEnded(myToken) {
+        if (myToken !== playToken || !active) return;
+        if (mode === 'live') {
+            clearLiveReconnect();
+            liveReconnectTimer = setTimeout(function () {
+                if (myToken === playToken && active && mode === 'live') {
+                    playLiveChannel(liveIdx);
+                }
+            }, 700);
+            return;
+        }
+        persistProgress();
+        var srv = servers[serverIdx];
+        if (srv && epIdx + 1 < srv.episodes.length) {
+            clearNextEpCard();
+            playEpisode(serverIdx, epIdx + 1, 0);
+        } else {
+            close();
+        }
+    }
+
+    function onPlaybackStarted() {
+        playing = true;
+        startupMs = Date.now() - attemptStartTs;
+        setSpinner(false);
+        buildHudControls();
+        showHud(true);
+        if (mode === 'live' && window.TPIptv && TPIptv.reportChannelResult) {
+            TPIptv.reportChannelResult(liveChannels[liveIdx], true);
+        }
+    }
+
+    // Lazy-load hls.js (bundled at js/vendor/hls.min.js) only on engines that need it
+    function loadHlsJs(cb) {
+        if (hlsJsState === 'ready') return cb(true);
+        if (hlsJsState === 'failed') return cb(false);
+        hlsJsWaiters.push(cb);
+        if (hlsJsState === 'loading') return;
+        hlsJsState = 'loading';
+        var sc = document.createElement('script');
+        sc.src = 'js/vendor/hls.min.js';
+        sc.onload = function () {
+            hlsJsState = window.Hls ? 'ready' : 'failed';
+            flush();
+        };
+        sc.onerror = function () {
+            hlsJsState = 'failed';
+            flush();
+        };
+        document.body.appendChild(sc);
+        function flush() {
+            var w = hlsJsWaiters;
+            hlsJsWaiters = [];
+            for (var i = 0; i < w.length; i++) w[i](hlsJsState === 'ready');
+        }
+    }
+
+    function wantsHlsJs(url, el) {
+        if (!/\.m3u8(\?|#|$)/i.test(url)) return false;
+        var ua = navigator.userAgent || '';
+        var safari = /Safari/.test(ua) && !/Chrome|Chromium|Android/.test(ua);
+        if (safari && el.canPlayType('application/vnd.apple.mpegurl')) return false; // native HLS is best there
+        return !!(window.MediaSource || window.WebKitMediaSource);
     }
 
     function startStreamUrl(url, resumeMs, myToken, onFail) {
@@ -544,6 +656,7 @@ var TPPlayer = (function () {
                     },
                     oncurrentplaytime: function (ms) {
                         if (myToken !== playToken || !active) return;
+                        if (isSeeking()) return; // stale position from before the seek
                         currentMs = ms || 0;
                         if (mode === 'vod') {
                             if (durationMs <= 0) {
@@ -556,31 +669,13 @@ var TPPlayer = (function () {
                         }
                     },
                     onstreamcompleted: function () {
-                        if (myToken !== playToken || !active) return;
-                        if (mode === 'live') {
-                            clearLiveReconnect();
-                            liveReconnectTimer = setTimeout(function () {
-                                if (myToken === playToken && active && mode === 'live') {
-                                    playLiveChannel(liveIdx);
-                                }
-                            }, 700);
-                            return;
-                        }
-                        persistProgress();
-                        var srv = servers[serverIdx];
-                        if (srv && epIdx + 1 < srv.episodes.length) {
-                            clearNextEpCard();
-                            playEpisode(serverIdx, epIdx + 1, 0);
-                        } else {
-                            close();
-                        }
+                        handleStreamEnded(myToken);
                     },
                     onerror: function (err) {
                         failOnce(err);
                     },
                     onevent: function () {}
                 });
-
                 webapis.avplay.prepareAsync(function () {
                     if (failed || myToken !== playToken || !active) return;
                     clearPrepareWatchdog();
@@ -593,11 +688,7 @@ var TPPlayer = (function () {
                     }
                     try {
                         webapis.avplay.play();
-                        playing = true;
-                        startupMs = Date.now() - attemptStartTs;
-                        setSpinner(false);
-                        buildHudControls();
-                        showHud(true);
+                        onPlaybackStarted();
                     } catch (e3) {
                         failOnce(e3.message || 'PLAY_ERROR');
                     }
@@ -608,32 +699,86 @@ var TPPlayer = (function () {
                 failOnce(e.message || 'AVPLAY_EXCEPTION');
             }
         } else {
-            // HTML5 fallback (for Mac/browser preview)
+            // HTML5 engine (Android TV WebView, web browsers): hls.js over MSE, or native HLS/MP4
             html5El = document.getElementById('html5-player');
             setPlayingSurfaceClasses(true, true);
+            var usingHlsJs = wantsHlsJs(url, html5El);
             html5El.onloadedmetadata = function () {
-                if (failed || myToken !== playToken || !active) return;
+                if (failed || myToken !== playToken || !active || playing) return;
                 clearPrepareWatchdog();
                 if (mode === 'vod') {
-                    durationMs = Math.floor((html5El.duration || 0) * 1000);
-                    if (resumeMs > 5000) html5El.currentTime = resumeMs / 1000;
+                    durationMs = isFinite(html5El.duration) ? Math.floor((html5El.duration || 0) * 1000) : 0;
+                    if (!usingHlsJs && resumeMs > 5000) html5El.currentTime = resumeMs / 1000;
                 }
-                try { html5El.play(); } catch (ePlay) {}
-                playing = true;
-                startupMs = Date.now() - attemptStartTs;
-                setSpinner(false);
-                buildHudControls();
-                showHud(true);
+                try {
+                    var pr = html5El.play();
+                    if (pr && pr['catch']) pr['catch'](function () {});
+                } catch (ePlay) {}
+                onPlaybackStarted();
             };
             html5El.ontimeupdate = function () {
                 if (myToken !== playToken || !active) return;
+                if (isSeeking()) return;
                 currentMs = Math.floor((html5El.currentTime || 0) * 1000);
-                updateProgressUI();
+                if (mode === 'vod') {
+                    updateProgressUI();
+                    if (durationMs > 60000 && (durationMs - currentMs) <= 15000 && !nextCardShown) {
+                        triggerNextEpCountdown();
+                    }
+                }
+            };
+            // Same debounced rebuffer spinner as AVPlay
+            html5El.onwaiting = function () {
+                if (myToken !== playToken || !active || !playing) return;
+                clearRebufferTimer();
+                rebufferTimer = setTimeout(function () {
+                    rebufferTimer = null;
+                    if (myToken !== playToken || !active) return;
+                    setSpinner(true, mode === 'live' ? 'Đang kết nối tín hiệu kênh...' : 'Đang đệm dữ liệu...');
+                }, REBUFFER_SPINNER_DELAY_MS);
+            };
+            html5El.onplaying = function () {
+                if (myToken !== playToken || !active) return;
+                clearRebufferTimer();
+                if (playing) setSpinner(false);
+            };
+            html5El.onended = function () {
+                handleStreamEnded(myToken);
             };
             html5El.onerror = function () {
+                if (usingHlsJs) return; // hls.js reports its own errors
                 failOnce('HTML5_VIDEO_ERROR');
             };
-            html5El.src = url;
+
+            if (usingHlsJs) {
+                loadHlsJs(function (ok) {
+                    if (failed || myToken !== playToken || !active) return;
+                    if (!ok || !window.Hls || !Hls.isSupported()) {
+                        failOnce('HTML5_NO_HLS');
+                        return;
+                    }
+                    hlsInstance = new Hls({
+                        startPosition: (mode === 'vod' && resumeMs > 5000) ? resumeMs / 1000 : -1,
+                        maxBufferLength: mode === 'live' ? 20 : 45,
+                        backBufferLength: 30,
+                        enableWorker: true
+                    });
+                    var mediaRecoveries = 0;
+                    hlsInstance.on(Hls.Events.ERROR, function (evt, data) {
+                        if (myToken !== playToken || !data || !data.fatal) return;
+                        if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRecoveries < 2) {
+                            mediaRecoveries++;
+                            try { hlsInstance.recoverMediaError(); } catch (eR) {}
+                            return;
+                        }
+                        failOnce('HLS_' + (data.details || data.type || 'FATAL'));
+                    });
+                    hlsInstance.loadSource(url);
+                    hlsInstance.attachMedia(html5El);
+                });
+            } else {
+                html5El.src = url;
+            }
         }
     }
 
@@ -820,6 +965,7 @@ var TPPlayer = (function () {
         function tryLiveUrl(uIdx) {
             if (myToken !== playToken || !active) return;
             if (uIdx >= urls.length) {
+                if (window.TPIptv && TPIptv.reportChannelResult) TPIptv.reportChannelResult(ch, false);
                 setSpinner(false);
                 showHud(false);
                 if (window.TPToast) {
@@ -922,24 +1068,284 @@ var TPPlayer = (function () {
         showHud(playing);
     }
 
+    function isSeeking() {
+        return seekPendingMs >= 0 || seekInFlight;
+    }
+
+    function resetSeekState() {
+        clearTimeout(seekCommitTimer);
+        clearTimeout(seekGuardTimer);
+        seekCommitTimer = null;
+        seekGuardTimer = null;
+        seekPendingMs = -1;
+        seekInFlight = false;
+    }
+
+    function clampSeek(ms) {
+        var t = Math.max(0, ms);
+        if (durationMs > 0) t = Math.min(durationMs - 2000, t);
+        return Math.max(0, t);
+    }
+
+    // Choose a new target; the real seek is sent once the user stops pressing keys.
+    function seekTo(targetMs, immediate) {
+        if (!active || mode !== 'vod') return;
+        seekPendingMs = clampSeek(targetMs);
+        currentMs = seekPendingMs;
+        updateProgressUI();
+        clearTimeout(seekCommitTimer);
+        seekCommitTimer = setTimeout(commitSeek, immediate ? 0 : SEEK_COMMIT_DELAY_MS);
+    }
+
     function seekBy(deltaMs) {
         if (!active || mode !== 'vod') return;
-        var target = Math.max(0, currentMs + deltaMs);
-        if (durationMs > 0) target = Math.min(durationMs - 2000, target);
-        currentMs = target;
-        updateProgressUI();
+        var base = seekPendingMs >= 0 ? seekPendingMs : currentMs;
+        seekTo(base + deltaMs, false);
         showHud(true);
-        if (useAV) {
-            try { webapis.avplay.seekTo(target); } catch (e) {}
-        } else if (html5El) {
-            html5El.currentTime = target / 1000;
+    }
+
+    function commitSeek() {
+        seekCommitTimer = null;
+        if (seekPendingMs < 0 || !active || mode !== 'vod') return;
+        if (seekInFlight) return; // finishSeek() sends the newest target when the current seek ends
+        var target = seekPendingMs;
+        var myToken = playToken;
+        seekPendingMs = -1;
+        seekInFlight = true;
+
+        var finished = false;
+        function finishSeek() {
+            if (finished || myToken !== playToken) return;
+            finished = true;
+            clearTimeout(seekGuardTimer);
+            seekGuardTimer = null;
+            seekInFlight = false;
+            // The user picked another position while this seek was running
+            if (seekPendingMs >= 0 && !seekCommitTimer) commitSeek();
         }
+        clearTimeout(seekGuardTimer);
+        seekGuardTimer = setTimeout(finishSeek, SEEK_GUARD_MS);
+
+        if (useAV) {
+            try {
+                webapis.avplay.seekTo(target, finishSeek, finishSeek);
+            } catch (e) {
+                finishSeek();
+            }
+        } else if (html5El) {
+            html5El.onseeked = finishSeek;
+            try { html5El.currentTime = target / 1000; } catch (e2) { finishSeek(); }
+        } else {
+            finishSeek();
+        }
+    }
+
+    // ---------- Scrub mode: UP on the HUD, LEFT/RIGHT to move (accelerates when held), OK to jump ----------
+    function scrubStepMs() {
+        var now = Date.now();
+        scrubRepeat = (now - scrubLastKeyTs < 450) ? scrubRepeat + 1 : 0;
+        scrubLastKeyTs = now;
+        if (scrubRepeat < 3) return 10000;
+        if (scrubRepeat < 8) return 30000;
+        if (scrubRepeat < 16) return 60000;
+        return 180000;
+    }
+
+    function renderScrub() {
+        var wrap = document.getElementById('hud-progress-wrap');
+        var bubble = document.getElementById('hud-scrub-bubble');
+        var marker = document.getElementById('hud-scrub-marker');
+        if (wrap && mode !== 'live') wrap.className = scrubbing ? 'progress-wrap scrubbing' : 'progress-wrap';
+        var ctl = document.getElementById('hud-controls');
+        if (ctl) ctl.className = scrubbing ? 'scrub-mode' : '';
+        if (!bubble || !marker) return;
+        if (!scrubbing) {
+            bubble.className = 'hidden';
+            marker.className = 'hidden';
+            return;
+        }
+        var pct = (durationMs > 0) ? Math.min(100, Math.max(0, (scrubTargetMs / durationMs) * 100)) : 0;
+        var delta = scrubTargetMs - currentMs;
+        bubble.className = '';
+        marker.className = '';
+        bubble.style.left = pct.toFixed(2) + '%';
+        marker.style.left = pct.toFixed(2) + '%';
+        // Build once so the preview <canvas> survives every LEFT/RIGHT press
+        if (!bubble.getAttribute('data-built')) {
+            bubble.setAttribute('data-built', '1');
+            bubble.innerHTML =
+                '<div class="scrub-thumb hidden"><canvas width="320" height="180"></canvas>' +
+                '<div class="scrub-thumb-wait">Đang tải ảnh...</div></div>' +
+                '<div class="scrub-time"></div><div class="scrub-delta"></div>';
+        }
+        var thumbBox = bubble.querySelector('.scrub-thumb');
+        if (thumbBox) thumbBox.className = previewSupported() ? 'scrub-thumb' : 'scrub-thumb hidden';
+        bubble.querySelector('.scrub-time').textContent = fmtTime(scrubTargetMs);
+        bubble.querySelector('.scrub-delta').textContent = (delta >= 0 ? '+' : '-') + fmtTime(Math.abs(delta));
+        // Keep the bubble on screen near both ends of the bar
+        var barW = bubble.parentNode ? bubble.parentNode.offsetWidth : 0;
+        if (barW > 0) {
+            var x = barW * pct / 100;
+            var shift = 0;
+            if (x < 150) shift = 150 - x;
+            else if (x > barW - 150) shift = (barW - 150) - x;
+            bubble.style.marginLeft = (-150 + shift) + 'px';
+        }
+    }
+
+    /* ---------- Seek preview frames (HTML5 engine: Android TV / Web) ----------
+     * A second, hidden, muted <video> (with its own hls.js) loads only the fragment around the
+     * scrub position and the frame is copied into the bubble's <canvas>. Samsung AVPlay can't
+     * share the decoder with an HTML5 video, so Tizen shows the time bubble only. */
+    var PREVIEW_DEBOUNCE_MS = 280;
+    var preview = { video: null, hls: null, url: '', timer: null, verifyTimer: null, wantMs: -1 };
+
+    function previewSupported() {
+        if (useAV || mode !== 'vod' || !currentStreamUrl) return false;
+        var c = document.createElement('canvas');
+        return !!(c.getContext && c.getContext('2d'));
+    }
+
+    function previewEnsure() {
+        if (preview.video && preview.url === currentStreamUrl) return true;
+        var keepWant = preview.wantMs;
+        previewStop();
+        preview.wantMs = keepWant;
+        var v = document.createElement('video');
+        v.muted = true;
+        v.setAttribute('muted', '');
+        v.setAttribute('playsinline', '');
+        v.preload = 'auto';
+        v.crossOrigin = 'anonymous';
+        // Must stay "visible" to the browser or it may skip decoding frames
+        v.style.cssText = 'position:fixed;left:0;top:0;width:160px;height:90px;opacity:0.01;pointer-events:none;z-index:0;';
+        document.body.appendChild(v);
+        preview.video = v;
+        preview.url = currentStreamUrl;
+        v.addEventListener('seeked', previewDraw);
+        v.addEventListener('loadeddata', function () {
+            if (preview.wantMs >= 0) previewSeekNow();
+        });
+        if (wantsHlsJs(currentStreamUrl, v) && window.Hls && Hls.isSupported()) {
+            preview.hls = new Hls({
+                autoStartLoad: true,
+                startPosition: Math.max(0, preview.wantMs / 1000),
+                maxBufferLength: 2,
+                maxMaxBufferLength: 4,
+                backBufferLength: 0,
+                enableWorker: true
+            });
+            preview.hls.loadSource(currentStreamUrl);
+            preview.hls.attachMedia(v);
+        } else {
+            v.src = currentStreamUrl;
+        }
+        return true;
+    }
+
+    function previewSeekNow() {
+        var v = preview.video;
+        if (!v || preview.wantMs < 0) return;
+        if (v.readyState < 1) return; // loadeddata will call us again
+        try { v.currentTime = preview.wantMs / 1000; } catch (e) {}
+        // hls.js may still be applying its own start position on a fresh video: verify and retry
+        clearTimeout(preview.verifyTimer);
+        preview.verifyTimer = setTimeout(function () {
+            if (!scrubbing || preview.video !== v || preview.wantMs < 0) return;
+            if (Math.abs(v.currentTime * 1000 - preview.wantMs) > 2500) previewSeekNow();
+        }, 1200);
+    }
+
+    function previewRequest(ms) {
+        if (!scrubbing || !previewSupported()) return;
+        preview.wantMs = ms;
+        clearTimeout(preview.timer);
+        preview.timer = setTimeout(function () {
+            if (!scrubbing) return;
+            previewEnsure();
+            previewSeekNow();
+        }, PREVIEW_DEBOUNCE_MS);
+        var wait = document.querySelector('#hud-scrub-bubble .scrub-thumb-wait');
+        if (wait) wait.className = 'scrub-thumb-wait';
+    }
+
+    function previewDraw() {
+        var v = preview.video;
+        if (!v || !scrubbing) return;
+        var canvas = document.querySelector('#hud-scrub-bubble canvas');
+        if (!canvas) return;
+        try {
+            canvas.getContext('2d').drawImage(v, 0, 0, canvas.width, canvas.height);
+            var wait = document.querySelector('#hud-scrub-bubble .scrub-thumb-wait');
+            if (wait) wait.className = 'scrub-thumb-wait hidden';
+        } catch (e) {}
+    }
+
+    function previewStop() {
+        clearTimeout(preview.timer);
+        clearTimeout(preview.verifyTimer);
+        preview.timer = null;
+        if (preview.hls) {
+            try { preview.hls.destroy(); } catch (e) {}
+            preview.hls = null;
+        }
+        if (preview.video) {
+            try {
+                preview.video.removeAttribute('src');
+                preview.video.load();
+                preview.video.parentNode.removeChild(preview.video);
+            } catch (e2) {}
+            preview.video = null;
+        }
+        preview.url = '';
+        preview.wantMs = -1;
+        var canvas = document.querySelector('#hud-scrub-bubble canvas');
+        if (canvas) {
+            try { canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height); } catch (e3) {}
+        }
+    }
+
+    function enterScrub() {
+        if (mode !== 'vod' || durationMs <= 0) {
+            showHud(true);
+            return;
+        }
+        scrubbing = true;
+        scrubTargetMs = seekPendingMs >= 0 ? seekPendingMs : currentMs;
+        scrubRepeat = 0;
+        scrubLastKeyTs = 0;
+        showHud(false); // stay visible while scrubbing
+        renderScrub();
+        previewRequest(scrubTargetMs);
+    }
+
+    function exitScrub(commit) {
+        if (!scrubbing) return;
+        scrubbing = false;
+        renderScrub();
+        previewStop();
+        if (commit) seekTo(scrubTargetMs, true);
+        showHud(true);
+    }
+
+    function moveScrub(dir) {
+        scrubTargetMs = clampSeek(scrubTargetMs + dir * scrubStepMs());
+        renderScrub();
+        previewRequest(scrubTargetMs);
     }
 
     function switchLanguageMidPlayback() {
         if (mode !== 'vod' || servers.length <= 1) return;
-        var nextSrvIdx = (serverIdx + 1) % servers.length;
-        var savedMs = currentMs;
+        switchToServer((serverIdx + 1) % servers.length);
+    }
+
+    function switchToServer(nextSrvIdx) {
+        if (mode !== 'vod' || !servers[nextSrvIdx]) return;
+        if (nextSrvIdx === serverIdx) {
+            if (window.TPToast) TPToast('Đang phát bản ' + servers[serverIdx].name);
+            return;
+        }
+        var savedMs = seekPendingMs >= 0 ? seekPendingMs : currentMs;
         var curEp = servers[serverIdx] && servers[serverIdx].episodes[epIdx];
         var targetEpIdx = findMatchingEpisodeIndex(servers[nextSrvIdx], curEp, epIdx);
         if (targetEpIdx < 0) targetEpIdx = 0;
@@ -1125,6 +1531,7 @@ var TPPlayer = (function () {
         else if (id === 'ff') seekBy(15000);
         else if (id === 'next') playEpisode(serverIdx, epIdx + 1, 0);
         else if (id === 'switchlang') switchLanguageMidPlayback();
+        else if (id.indexOf('lang:') === 0) switchToServer(parseInt(id.slice(5), 10));
         else if (id === 'drawer') openDrawer();
         else if (id === 'ch_prev') playLiveChannel(liveIdx - 1);
         else if (id === 'ch_next') playLiveChannel(liveIdx + 1);
@@ -1153,6 +1560,14 @@ var TPPlayer = (function () {
         if (mode === 'vod' && nextCardShown && code === 13) {
             clearNextEpCard();
             playEpisode(serverIdx, epIdx + 1, 0);
+            return true;
+        }
+
+        if (scrubbing) {
+            if (code === 37 || code === 412) moveScrub(-1);
+            else if (code === 39 || code === 417) moveScrub(1);
+            else if (code === 13 || code === 415 || code === 10252) exitScrub(true);
+            else if (code === 38 || code === 40 || code === 10009 || code === 27 || code === 8) exitScrub(false);
             return true;
         }
 
@@ -1201,6 +1616,7 @@ var TPPlayer = (function () {
             if (code === 37) { seekBy(-15000); return true; }
             if (code === 39) { seekBy(15000); return true; }
             if (code === 13) { togglePlayPause(); return true; }
+            if (code === 38) { enterScrub(); return true; }
             showHud(true);
             return true;
         }
@@ -1213,6 +1629,8 @@ var TPPlayer = (function () {
             if (hudFocusIdx + 1 < hudButtons.length) { hudFocusIdx++; buildHudControls(); }
             else { seekBy(15000); }
         } else if (code === 38) {
+            enterScrub();
+        } else if (code === 40) {
             hideHud();
         } else if (code === 13) {
             if (hudButtons[hudFocusIdx]) runHudAction(hudButtons[hudFocusIdx].id);

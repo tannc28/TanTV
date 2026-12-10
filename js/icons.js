@@ -11,6 +11,10 @@ window.TPIcons = (function () {
             mode: 'stroke',
             body: '<circle cx="10.75" cy="10.75" r="6.75"></circle><line x1="15.7" y1="15.7" x2="20.5" y2="20.5"></line>'
         },
+        football: {
+            mode: 'stroke',
+            body: '<circle cx="12" cy="12" r="8.8"></circle><polygon points="12 8.2 15.4 10.6 14.1 14.6 9.9 14.6 8.6 10.6 12 8.2"></polygon><path d="M12 8.2V3.3"></path><path d="M15.4 10.6l4.5-1.6"></path><path d="M14.1 14.6l2.8 3.9"></path><path d="M9.9 14.6l-2.8 3.9"></path><path d="M8.6 10.6L4.1 9"></path>'
+        },
         home: {
             mode: 'stroke',
             body: '<path d="M3.5 10.5L12 3.5l8.5 7"></path><path d="M5.5 9.2V19.5a1.5 1.5 0 0 0 1.5 1.5h3.5v-5.5a1.5 1.5 0 0 1 3 0V21H17a1.5 1.5 0 0 0 1.5-1.5V9.2"></path>'

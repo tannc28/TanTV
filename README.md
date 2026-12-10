@@ -4,6 +4,27 @@
 
 ---
 
+## Nền tảng, CI/CD & tự cập nhật
+
+| Nền tảng | Gói | Trình phát | Cách cài |
+|---|---|---|---|
+| Samsung Tizen 3.0+ | `TanTV-<ver>.wgt` | AVPlay (phần cứng) | `python3 scripts/tv_ctl.py install <TV_IP> dist/TanTV-signed.wgt` |
+| Android TV | `TanTV-<ver>.apk` | WebView + hls.js | cài APK (sideload) |
+| Web | GitHub Pages | hls.js | https://tannc28.github.io/TanTV/ |
+
+- **CI** (`.github/workflows/ci.yml`): mỗi push chạy audit ES5, build cả 3 nền tảng. Push lên `main` thì
+  deploy web lên GitHub Pages và tạo GitHub Release (`v1.0.<run>`) kèm `.wgt` + `.apk`.
+- **Tự cập nhật (OTA)**: `.wgt`/`.apk` mang sẵn một bản app (chạy được offline). `js/boot.js` đọc
+  `version.json` trên Pages; có bản mới thì từ lần mở sau tải HTML/CSS/JS mới từ Pages, không cần cài lại.
+  Bản tải về lỗi → tự quay về bản cài sẵn. Chỉ khi đổi phần native (config.xml, Java) mới cần cài lại gói.
+- **Nguồn tự đổi**: `config/sources.json` (API phim, CDN ảnh, playlist IPTV, link chặn, link dự phòng,
+  thông báo). Sửa + push là mọi máy nhận ở lần mở tiếp theo. Kênh lỗi liên tục tự xuống cuối danh sách.
+- **Build trên máy**: `npm run build:web`, `npm run build:tizen`, `npm run build:android`
+  (Android cần thêm `gradle -p android assembleRelease`, JDK 17).
+- **Khóa ký** (giữ cố định để cài đè được): Tizen `~/share/.tizen-cert/developer/tantv-author.json`
+  (secret `TIZEN_AUTHOR_KEY`), Android `~/.tantv/android-release.p12` (secrets `ANDROID_KEYSTORE_B64`,
+  `ANDROID_KEYSTORE_PASSWORD`). Mất khóa = phải gỡ app cũ (mất lịch sử) mới cài được bản mới.
+
 ## Kiến trúc mã nguồn
 
 ```text

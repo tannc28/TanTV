@@ -2352,3 +2352,13 @@ body.playing-video #splash {
 #mylist-grid .channel-card:nth-child(5n) {
     margin-right: 0;
 }
+
+/* ==================== TRANG CHỦ HUB: live channel rows ==================== */
+.movie-row.channel-row {
+    height: 236px;
+}
+
+.movie-row.channel-row .channel-card {
+    -webkit-flex-shrink: 0;
+    flex-shrink: 0;
+}
