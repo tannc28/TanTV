@@ -60,6 +60,11 @@ var TPPlayer = (function () {
     var seekVerifyTimer = null;
     var seekRetries = 0;
     var lastSeekTarget = -1;
+    var seekLog = [];   // last seek events, exposed by getState() for diagnostics
+    function slog(what, a, b) {
+        seekLog.push([Math.round((Date.now() - attemptStartTs) / 100) / 10, what, a, b]);
+        if (seekLog.length > 30) seekLog.shift();
+    }
 
     // Scrub mode (UP on the HUD): move a marker along the timeline, OK to jump there
     var scrubbing = false;
@@ -488,6 +493,7 @@ var TPPlayer = (function () {
         clearPrepareWatchdog();
         clearRebufferTimer();
         resetSeekState();
+        seekLog = [];
         if (scrubbing) {
             scrubbing = false;
             renderScrub();
@@ -689,6 +695,7 @@ var TPPlayer = (function () {
                         currentMs = ms || 0;
                         if (resumeTargetMs && !resumeChecked && playing && currentMs > 0) {
                             resumeChecked = true;
+                            slog('resume-check', currentMs, resumeTargetMs);
                             if (Math.abs(currentMs - resumeTargetMs) > 10000) {
                                 seekRetries = 0;
                                 seekTo(resumeTargetMs, true);
@@ -1152,6 +1159,7 @@ var TPPlayer = (function () {
         if (seekPendingMs < 0 || !active || mode !== 'vod') return;
         if (seekInFlight) return; // finishSeek() sends the newest target when the current seek ends
         if (useAV && avBuffering) {
+            slog('defer', seekPendingMs, 0);
             if (!seekDeferred) {
                 seekDeferred = true; // sent from onbufferingcomplete
                 var deferToken = playToken;
@@ -1188,6 +1196,7 @@ var TPPlayer = (function () {
                     if (myToken !== playToken || !active || isSeeking()) return;
                     var pos = currentMs;
                     try { pos = webapis.avplay.getCurrentTime() || pos; } catch (eT) {}
+                    slog('verify', pos, target);
                     if (Math.abs(pos - target) > 10000 && seekRetries < 2) {
                         seekRetries++;
                         seekPendingMs = target;
@@ -1202,6 +1211,7 @@ var TPPlayer = (function () {
         seekGuardTimer = setTimeout(finishSeek, SEEK_GUARD_MS);
 
         if (useAV) {
+            slog('seekTo', target, (function () { try { return webapis.avplay.getCurrentTime(); } catch (e) { return -1; } })());
             try {
                 webapis.avplay.seekTo(target, finishSeek, finishSeek);
             } catch (e) {
@@ -1890,7 +1900,12 @@ var TPPlayer = (function () {
                 streamUrl: currentStreamUrl,
                 movie: currentMovie ? currentMovie.name : null,
                 server: servers[serverIdx] ? servers[serverIdx].name : null,
-                channel: (mode === 'live' && liveChannels[liveIdx]) ? liveChannels[liveIdx].name : null
+                channel: (mode === 'live' && liveChannels[liveIdx]) ? liveChannels[liveIdx].name : null,
+                // diagnostics for seeking / resume (TV debugging)
+                seek: {
+                    pending: seekPendingMs, inFlight: seekInFlight, deferred: seekDeferred, buffering: avBuffering,
+                    retries: seekRetries, resumeTarget: resumeTargetMs, resumeChecked: resumeChecked, log: seekLog.slice(-12)
+                }
             };
         },
         open: open,
