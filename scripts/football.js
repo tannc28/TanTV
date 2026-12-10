@@ -30,40 +30,52 @@ async function getText(url) {
     return res.text();
 }
 
+function parseEvents(lg, data, out, seen) {
+    for (const ev of data.events || []) {
+        if (seen[ev.id]) continue;
+        seen[ev.id] = true;
+        const comp = (ev.competitions || [])[0] || {};
+        const teams = comp.competitors || [];
+        const home = teams.find((t) => t.homeAway === 'home') || teams[0] || {};
+        const away = teams.find((t) => t.homeAway === 'away') || teams[1] || {};
+        const st = (comp.status || ev.status || {}).type || {};
+        const team = (t) => ({
+            name: (t.team && (t.team.shortDisplayName || t.team.displayName)) || '',
+            logo: (t.team && t.team.logo) || '',
+            score: t.score != null && st.state !== 'pre' ? String(t.score) : ''
+        });
+        out.push({
+            id: ev.id,
+            league: lg.name,
+            date: ev.date,
+            state: st.state || 'pre', // pre | in | post
+            status: st.shortDetail || st.description || '',
+            home: team(home),
+            away: team(away)
+        });
+    }
+}
+
+// One request per league per day (ESPN rejects long date ranges with HTTP 400)
 async function fixtures() {
-    const now = new Date();
-    const from = new Date(now.getTime() - 3 * 86400000);
-    const to = new Date(now.getTime() + 4 * 86400000);
+    const now = Date.now();
     const out = [];
     for (const lg of LEAGUES) {
-        const url = 'https://site.api.espn.com/apis/site/v2/sports/soccer/' + lg.id + '/scoreboard?limit=200&dates=' + ymd(from) + '-' + ymd(to);
-        try {
-            const data = JSON.parse(await getText(url));
-            for (const ev of data.events || []) {
-                const comp = (ev.competitions || [])[0] || {};
-                const teams = comp.competitors || [];
-                const home = teams.find((t) => t.homeAway === 'home') || teams[0] || {};
-                const away = teams.find((t) => t.homeAway === 'away') || teams[1] || {};
-                const st = (comp.status || ev.status || {}).type || {};
-                const team = (t) => ({
-                    name: (t.team && (t.team.shortDisplayName || t.team.displayName)) || '',
-                    logo: (t.team && t.team.logo) || '',
-                    score: t.score != null && st.state !== 'pre' ? String(t.score) : ''
-                });
-                out.push({
-                    id: ev.id,
-                    league: lg.name,
-                    date: ev.date,
-                    state: st.state || 'pre', // pre | in | post
-                    status: st.shortDetail || st.description || '',
-                    home: team(home),
-                    away: team(away)
-                });
+        const seen = {};
+        let ok = 0;
+        let errors = 0;
+        for (let d = -3; d <= 4; d++) {
+            const day = ymd(new Date(now + d * 86400000));
+            const url = 'https://site.api.espn.com/apis/site/v2/sports/soccer/' + lg.id + '/scoreboard?dates=' + day;
+            try {
+                parseEvents(lg, JSON.parse(await getText(url)), out, seen);
+                ok++;
+            } catch (e) {
+                errors++;
+                if (errors === 1) console.warn('fixtures', lg.id, day, 'failed:', e.message);
             }
-            console.log('fixtures', lg.id, (data.events || []).length);
-        } catch (e) {
-            console.warn('fixtures', lg.id, 'failed:', e.message);
         }
+        console.log('fixtures', lg.id, Object.keys(seen).length, 'events,', ok, 'days ok,', errors, 'failed');
     }
     out.sort((a, b) => a.date.localeCompare(b.date));
     return out;
