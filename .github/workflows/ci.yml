@@ -15,6 +15,8 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: '17 */3 * * *'   # refresh football / TV guide data every 3 hours (web only, no new app version)
 
 permissions:
   contents: write
@@ -49,13 +51,21 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+      - name: Keep the deployed app version on scheduled data refreshes (no OTA update)
+        if: github.event_name == 'schedule'
+        run: |
+          v=$(curl -fsS "https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/version.json" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.parse(s).version))") || v=""
+          if [ -n "$v" ]; then echo "VERSION=$v" >> "$GITHUB_ENV"; fi
       - run: node scripts/build.js --platform web --version "$VERSION" --sha "$GITHUB_SHA"
+      - name: Football data (fixtures + official highlights)
+        run: node scripts/football.js dist/web/data/football.json
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist/web
 
   tizen:
     needs: check
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -77,6 +87,7 @@ jobs:
 
   android:
     needs: check
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -117,7 +128,12 @@ jobs:
           if-no-files-found: error
 
   deploy-pages:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    # Packages must pass too (skipped on scheduled data refreshes)
+    if: >-
+      always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&
+      needs.web.result == 'success' &&
+      (needs.tizen.result == 'success' || (github.event_name == 'schedule' && needs.tizen.result == 'skipped')) &&
+      (needs.android.result == 'success' || (github.event_name == 'schedule' && needs.android.result == 'skipped'))
     needs: [web, tizen, android]
     runs-on: ubuntu-latest
     environment:
@@ -128,7 +144,7 @@ jobs:
         uses: actions/deploy-pages@v4
 
   release:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.event_name != 'schedule' && github.ref == 'refs/heads/main'
     needs: [deploy-pages]
     runs-on: ubuntu-latest
     steps:

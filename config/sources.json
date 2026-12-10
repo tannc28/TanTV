@@ -20,5 +20,64 @@
     "backups": {
       "vtv2.vn": "https://dethich.pw/vtv2/index.m3u8"
     }
+  },
+  "football": {
+    "leagues": [
+      {
+        "id": "eng.1",
+        "name": "Ngoại hạng Anh"
+      },
+      {
+        "id": "uefa.champions",
+        "name": "Champions League"
+      },
+      {
+        "id": "esp.1",
+        "name": "La Liga"
+      },
+      {
+        "id": "ita.1",
+        "name": "Serie A"
+      },
+      {
+        "id": "ger.1",
+        "name": "Bundesliga"
+      },
+      {
+        "id": "fra.1",
+        "name": "Ligue 1"
+      },
+      {
+        "id": "uefa.europa",
+        "name": "Europa League"
+      },
+      {
+        "id": "vie.1",
+        "name": "V-League"
+      }
+    ],
+    "highlightChannels": [
+      {
+        "id": "UCG5qGWdu8nIRZqJ_GgDwQ-w",
+        "name": "Premier League"
+      },
+      {
+        "id": "UCTv-XvfzLX3i4IGWAm4sbmA",
+        "name": "LaLiga"
+      },
+      {
+        "id": "UCBJeMCIeLQos7wacox4hmLQ",
+        "name": "Serie A"
+      },
+      {
+        "id": "UC6UL29enLNe4mqwTfAyeNuw",
+        "name": "Bundesliga"
+      },
+      {
+        "id": "UCyGa1YEx9ST66rYrJTGIKOw",
+        "name": "UEFA"
+      }
+    ],
+    "highlightTitlePattern": "highlight|tóm tắt|resumen|sintesi|all goals|\\b\\d+\\s*-\\s*\\d+\\b"
   }
 }

@@ -2362,3 +2362,158 @@ body.playing-video #splash {
     -webkit-flex-shrink: 0;
     flex-shrink: 0;
 }
+
+/* ==================== BÓNG ĐÁ: match / highlight cards, video overlay ==================== */
+.movie-row.matches-row { height: 250px; }
+.movie-row.videos-row { height: 330px; }
+
+.match-card,
+.video-card {
+    position: relative;
+    width: 362px;
+    min-width: 362px;
+    margin-right: 22px;
+    border-radius: 14px;
+    background: #14161d;
+    border: 2px solid rgba(255, 255, 255, 0.06);
+    -webkit-flex-shrink: 0;
+    flex-shrink: 0;
+    -webkit-transition: -webkit-transform 160ms ease, border-color 160ms ease;
+    transition: transform 160ms ease, border-color 160ms ease;
+}
+
+.match-card { height: 178px; padding: 16px 20px; }
+
+.match-card.focused,
+.video-card.focused {
+    border-color: #ffffff;
+    -webkit-transform: scale(1.05);
+    transform: scale(1.05);
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.6);
+}
+
+.match-league {
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    color: rgba(255, 255, 255, 0.55);
+    text-transform: uppercase;
+    margin-bottom: 10px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.match-team {
+    display: -webkit-flex;
+    display: flex;
+    -webkit-align-items: center;
+    align-items: center;
+    height: 40px;
+}
+
+.match-logo {
+    width: 32px;
+    height: 32px;
+    margin-right: 12px;
+    display: inline-block;
+}
+
+.match-team-name {
+    -webkit-flex: 1;
+    flex: 1;
+    font-size: 21px;
+    font-weight: 600;
+    color: #ffffff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.match-score {
+    font-size: 24px;
+    font-weight: 800;
+    color: #ffffff;
+    min-width: 34px;
+    text-align: right;
+}
+
+.match-status {
+    margin-top: 10px;
+    font-size: 16px;
+    color: rgba(255, 255, 255, 0.7);
+}
+
+.match-live { color: #ff3b46; font-weight: 700; }
+
+.video-card { height: 290px; overflow: hidden; }
+
+.video-thumb {
+    position: relative;
+    width: 100%;
+    height: 204px;
+    background: #000;
+}
+
+.video-thumb img { width: 100%; height: 100%; display: block; }
+
+.video-play {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 58px;
+    height: 58px;
+    margin: -29px 0 0 -29px;
+    border-radius: 50%;
+    background: rgba(229, 9, 20, 0.92);
+    color: #fff;
+    display: -webkit-flex;
+    display: flex;
+    -webkit-align-items: center;
+    align-items: center;
+    -webkit-justify-content: center;
+    justify-content: center;
+}
+
+.video-title {
+    padding: 10px 14px 0 14px;
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 22px;
+    height: 44px;
+    overflow: hidden;
+    color: #ffffff;
+}
+
+.video-channel {
+    padding: 4px 14px 0 14px;
+    font-size: 14px;
+    color: rgba(255, 255, 255, 0.55);
+}
+
+#video-overlay {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 1920px;
+    height: 1080px;
+    background: #000;
+    z-index: 3000;
+}
+
+#video-overlay iframe {
+    width: 100%;
+    height: 100%;
+    border: 0;
+}
+
+.video-overlay-hint {
+    position: absolute;
+    right: 40px;
+    top: 30px;
+    padding: 8px 16px;
+    border-radius: 10px;
+    background: rgba(0, 0, 0, 0.6);
+    color: #fff;
+    font-size: 18px;
+}
