@@ -758,7 +758,17 @@
         var all = state.liveAllChannels || [];
         if (!all.length) ensureHubChannels();
         var sports = all.length ? TPIptv.filterByGroup(all, 'sports') : [];
-        if (sports.length) rows.push({ id: 'fb-channels', kind: 'channels', title: 'Kênh Thể Thao Trực Tiếp', badge: 'Xem ngay', items: sports });
+        if (sports.length) rows.push({ id: 'fb-channels', kind: 'channels', title: 'Kênh Thể Thao Việt Nam', badge: 'Trực tiếp', items: sports });
+        if (state.sportsIntl && state.sportsIntl.length) {
+            rows.push({ id: 'fb-intl', kind: 'channels', title: 'Kênh Thể Thao Quốc Tế', badge: 'Miễn phí · iptv-org', items: state.sportsIntl });
+        } else if (!state.sportsIntlLoading) {
+            state.sportsIntlLoading = true;
+            TPIptv.fetchSportsChannels(function (err, list) {
+                state.sportsIntlLoading = false;
+                state.sportsIntl = list || [];
+                if (state.homeMode === 'football' && state.sportsIntl.length) refreshHomeDynamicRows();
+            });
+        }
         var next = footballMatches('pre');
         if (next.length) rows.push({ id: 'fb-next', kind: 'matches', title: 'Lịch Thi Đấu', badge: 'Giờ Việt Nam', items: next.slice(0, 40) });
         var done = footballMatches('post').reverse();

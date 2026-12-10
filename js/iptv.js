@@ -957,6 +957,55 @@ var TPIptv = (function () {
         });
     }
 
+    /* ---------- International sports channels (Bóng đá page) ----------
+     * iptv-org's open "sports" category: free, publicly available streams only. Football-related
+     * channels come first; geo-blocked entries are skipped. Cached for 12 hours. */
+    var SPORTS_KEY = 'tantv.iptv_sports.v1';
+    var SPORTS_TTL = 12 * 60 * 60 * 1000;
+    var SPORTS_MAX = 120;
+    var FOOTBALL_RE = /football|soccer|f[uú]tbol|futebol|calcio|fu(ss|ß)ball|voetbal|liga|premier|uefa|fifa|\bclub\b|\bfc\b|b[oó]ng [dđ][aá]|bein|arena sport|sport ?tv|sportklub|eleven/i;
+    var sportsCache = null;
+
+    function fetchSportsChannels(cbRaw) {
+        var cb = function (err, list) { cbRaw(err, applyHealth(list || [])); };
+        var now = Date.now();
+        if (sportsCache && now - sportsCache.ts < SPORTS_TTL) { setTimeout(function () { cb(null, sportsCache.channels); }, 0); return; }
+        try {
+            var stored = JSON.parse(localStorage.getItem(SPORTS_KEY) || 'null');
+            if (stored && stored.channels && now - stored.ts < SPORTS_TTL) {
+                sportsCache = stored;
+                setTimeout(function () { cb(null, stored.channels); }, 0);
+                return;
+            }
+        } catch (e) {}
+        var url = R.get('iptv.sportsPlaylist', 'https://iptv-org.github.io/iptv/categories/sports.m3u');
+        var xhr = new XMLHttpRequest();
+        xhr.open('GET', url, true);
+        xhr.timeout = 15000;
+        xhr.onreadystatechange = function () {
+            if (xhr.readyState !== 4) return;
+            if (xhr.status !== 200) { cb(null, sportsCache ? sportsCache.channels : []); return; }
+            var text = String(xhr.responseText || '').replace(/^#EXTINF.*\[Geo-blocked\].*\r?\n[^\n]*\n?/gm, '');
+            var list = parseM3U(text);
+            var foot = [];
+            var other = [];
+            for (var i = 0; i < list.length; i++) {
+                var ch = list[i];
+                ch.groupKey = 'sports-intl';
+                ch.groupLabel = 'Thể thao quốc tế';
+                ch.featured = false;
+                (FOOTBALL_RE.test(ch.name) ? foot : other).push(ch);
+            }
+            var out = foot.concat(other).slice(0, SPORTS_MAX);
+            for (var j = 0; j < out.length; j++) out[j].num = j + 1;
+            sportsCache = { ts: Date.now(), channels: out };
+            try { localStorage.setItem(SPORTS_KEY, JSON.stringify(sportsCache)); } catch (e2) {}
+            cb(null, out);
+        };
+        xhr.onerror = xhr.ontimeout = function () { cb(null, sportsCache ? sportsCache.channels : []); };
+        xhr.send();
+    }
+
     function filterByGroup(channels, groupId) {
         if (!channels) return [];
         if (groupId === 'all') return channels;
@@ -992,6 +1041,7 @@ var TPIptv = (function () {
     return {
         GROUPS: GROUPS,
         fetchChannels: fetchChannels,
+        fetchSportsChannels: fetchSportsChannels,
         reportChannelResult: reportChannelResult,
         filterByGroup: filterByGroup,
         parseM3U: parseM3U

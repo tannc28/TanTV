@@ -20,7 +20,8 @@
     "backups": {
       "vtv2.vn": "https://dethich.pw/vtv2/index.m3u8",
       "vtv6.vn": "http://125hvt.ddns.net:21585/vtv6/playlist.m3u8"
-    }
+    },
+    "sportsPlaylist": "https://iptv-org.github.io/iptv/categories/sports.m3u"
   },
   "football": {
     "leagues": [

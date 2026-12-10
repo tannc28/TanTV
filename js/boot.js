@@ -17,6 +17,9 @@
     var BAD_KEY = 'tantv.ota.bad.v1';
     var NOTICE_KEY = 'tantv.notice_seen.v1';
     var CHECK_DELAY_MS = 6000;
+    var RESUME_CHECK_MIN_GAP_MS = 30 * 60 * 1000;   // TVs keep apps alive for days: re-check on resume
+    var PERIODIC_CHECK_MS = 6 * 60 * 60 * 1000;
+    var lastCheckTs = 0;
     var START_WATCHDOG_MS = 25000;
     var packaged = B.platform === 'tizen' || B.platform === 'android';
     var pendingUpdate = null;
@@ -149,6 +152,7 @@
     }
 
     function checkForUpdate(cb) {
+        lastCheckTs = Date.now();
         get(B.otaBase + 'version.json?t=' + Date.now(), 10000, function (err, text) {
             var m = null;
             if (!err) {
@@ -193,9 +197,20 @@
             if (window.TPRemote) TPRemote.refresh();
             if (packaged) checkForUpdate();
         }, CHECK_DELAY_MS);
+        // Coming back to the app (TV apps are usually resumed, not restarted): apply a downloaded
+        // update, or look for one if the last check is old enough; then apply it right away when idle.
         document.addEventListener('visibilitychange', function () {
-            if (!document.hidden) setTimeout(applyPendingIfIdle, 500);
+            if (document.hidden) return;
+            setTimeout(function () {
+                if (pendingUpdate) { applyPendingIfIdle(); return; }
+                if (packaged && Date.now() - lastCheckTs > RESUME_CHECK_MIN_GAP_MS) {
+                    checkForUpdate(function () { applyPendingIfIdle(); });
+                }
+            }, 500);
         });
+        if (packaged) {
+            setInterval(function () { checkForUpdate(); }, PERIODIC_CHECK_MS);
+        }
     }
 
     // Desktop browsers: scale the fixed 1920x1080 TV layout to fit the window
