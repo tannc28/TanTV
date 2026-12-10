@@ -14,6 +14,7 @@ window.TANTV_BUILD = {
         'js/icons.js',
         'js/api.js',
         'js/iptv.js',
+        'js/guide.js',
         'js/recommend.js',
         'js/player.js',
         'js/app.js'

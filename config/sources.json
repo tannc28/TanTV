@@ -50,10 +50,6 @@
       {
         "id": "uefa.europa",
         "name": "Europa League"
-      },
-      {
-        "id": "vie.1",
-        "name": "V-League"
       }
     ],
     "highlightChannels": [
@@ -79,5 +75,37 @@
       }
     ],
     "highlightTitlePattern": "highlight|tóm tắt|resumen|sintesi|all goals|\\b\\d+\\s*-\\s*\\d+\\b"
+  },
+  "tv": {
+    "epgUrl": "https://www.open-epg.com/files/vietnam.xml.gz",
+    "epgAliases": {
+      "HanoiTV1": "HaNI1.vn",
+      "HanoiTV2": "HaNI2.vn",
+      "VinhLongTV1": "VinhLong1.vn",
+      "VinhLongTV2": "VinhLong2.vn",
+      "VinhLongTV3": "VinhLong3.vn",
+      "VinhLongTV4": "VinhLong4.vn",
+      "VTV5TayNamBo": "VTV5TayNamB.vn"
+    },
+    "replayChannels": [
+      {
+        "id": "UCabsTV34JwALXKGMqHpvUiA",
+        "name": "VTV24",
+        "station": "VTV",
+        "titlePattern": "thời sự toàn cảnh|thời sự 19h|bản tin"
+      },
+      {
+        "id": "UCZYKmEA2iQOSbyKc6xj5Vfw",
+        "name": "HTV Tin Tức",
+        "station": "HTV",
+        "titlePattern": "thời sự|bản tin|60 giây"
+      },
+      {
+        "id": "UC7_mgS3z22z0WhR7COJ8E2w",
+        "name": "Đài Hà Nội",
+        "station": "HANOI",
+        "titlePattern": "thời sự|bản tin"
+      }
+    ]
   }
 }

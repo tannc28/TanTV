@@ -2527,3 +2527,10 @@ body.playing-video #splash {
     background: #ff3b46;
     vertical-align: 1px;
 }
+
+.channel-group.channel-onair {
+    color: rgba(255, 255, 255, 0.82);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}

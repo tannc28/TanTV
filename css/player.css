@@ -1052,3 +1052,27 @@
 .hud-btn.focused.is-current {
     box-shadow: inset 0 0 0 3px #e50914, 0 12px 32px rgba(0, 0, 0, 0.68);
 }
+
+/* ==================== LỊCH PHÁT SÓNG (guide drawer) ==================== */
+.guide-item.past .drawer-ch-name { color: rgba(255, 255, 255, 0.55); }
+.guide-item.past.focused .drawer-ch-name { color: inherit; }
+.guide-time { min-width: 64px; }
+.guide-day {
+    font-size: 13px;
+    font-weight: 700;
+    color: #e50914;
+    margin-right: 10px;
+}
+.guide-replay-pill {
+    padding: 4px 10px;
+    border-radius: 12px;
+    background: #e50914;
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+}
+.guide-past {
+    font-size: 13px;
+    color: rgba(255, 255, 255, 0.45);
+}

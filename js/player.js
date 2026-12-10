@@ -68,6 +68,8 @@ var TPPlayer = (function () {
     var drawerServerFocus = 0;
     var drawerEpFocus = 0;
     var drawerChFocus = 0;
+    var guideFocus = 0;
+    var guideData = null;     // TPGuide.schedule() of the current channel while the guide is open
     var hudFocusIdx = 0;
     var hudButtons = [];
     var onCloseCallback = null;
@@ -285,7 +287,13 @@ var TPPlayer = (function () {
                 hdHtml;
         }
         if (infoEl && ch) {
-            infoEl.textContent = ch.groupLabel || 'Truyền hình Việt Nam';
+            var nn = window.TPGuide ? TPGuide.nowNext(ch) : {};
+            if (nn.now) {
+                infoEl.textContent = 'Đang phát: ' + nn.now.title + ' (' + TPGuide.fmtHm(nn.now.start) + '–' + TPGuide.fmtHm(nn.now.end) + ')' +
+                    (nn.next ? ('  ·  Tiếp theo ' + TPGuide.fmtHm(nn.next.start) + ': ' + nn.next.title) : '');
+            } else {
+                infoEl.textContent = ch.groupLabel || 'Truyền hình Việt Nam';
+            }
         }
         renderLangBadge('');
     }
@@ -335,6 +343,7 @@ var TPPlayer = (function () {
                 { id: 'ch_prev', kind: 'circle', icon: 'ch-prev', icoSize: 22, label: '' },
                 { id: 'ch_next', kind: 'circle', icon: 'ch-next', icoSize: 22, label: '' },
                 { id: 'drawer', kind: 'pill', icon: 'channels', icoSize: 18, label: 'Danh sách kênh' },
+                { id: 'guide', kind: 'pill', icon: 'clock', icoSize: 17, label: 'Lịch phát sóng' },
                 { id: 'ch_fav', kind: 'pill', icon: isFav ? 'star-filled' : 'star', icoSize: 18, label: isFav ? 'Đã lưu' : 'Lưu kênh', isFav: isFav },
                 { id: 'reload', kind: 'pill', icon: 'reload', icoSize: 17, label: 'Tải lại' },
                 { id: 'aspect', kind: 'pill', icon: aspectFull ? 'aspect-full' : 'aspect-fit', icoSize: 17, label: aspectFull ? 'Tỉ lệ: Đầy' : 'Tỉ lệ: Vừa' }
@@ -396,6 +405,7 @@ var TPPlayer = (function () {
 
     function showHud(autoHide) {
         if (drawerOpen) return;
+        if (mode === 'live' && !hudVisible && liveChannels[liveIdx]) renderLiveHeader(liveChannels[liveIdx]);
         hudVisible = true;
         var hud = document.getElementById('player-hud');
         if (hud) hud.className = '';
@@ -1374,6 +1384,85 @@ var TPPlayer = (function () {
         renderDrawer();
     }
 
+    // Programme guide of the current channel; aired news with an official upload can be replayed
+    function openGuide() {
+        var ch = liveChannels[liveIdx];
+        if (!ch || !window.TPGuide) return;
+        guideData = TPGuide.schedule(ch);
+        if (!guideData.items.length) {
+            if (window.TPToast) TPToast('Chưa có lịch phát sóng cho kênh ' + ch.name);
+            TPGuide.load(function () {});
+            return;
+        }
+        guideFocus = guideData.current;
+        drawerOpen = true;
+        drawerZone = 'guide';
+        hudVisible = false;
+        clearTimeout(hudTimer);
+        var hud = document.getElementById('player-hud');
+        if (hud) hud.className = 'hud-hidden';
+        var drawer = document.getElementById('player-drawer');
+        if (drawer) drawer.className = '';
+        renderDrawer();
+    }
+
+    function renderGuideDrawer(titleEl, srvEl, listEl) {
+        var ch = liveChannels[liveIdx];
+        var items = guideData ? guideData.items : [];
+        if (titleEl) titleEl.textContent = 'Lịch phát sóng · ' + (ch ? ch.name : '');
+        if (srvEl) {
+            srvEl.innerHTML = '';
+            srvEl.className = 'chip-row empty';
+        }
+        if (!listEl) return;
+        listEl.className = 'drawer-mode-live';
+        var pageSize = 11;
+        var start = Math.max(0, Math.min(items.length - pageSize, guideFocus - 4));
+        var end = Math.min(items.length, start + pageSize);
+        var html = '';
+        var lastDay = '';
+        for (var i = start; i < end; i++) {
+            var p = items[i];
+            var d = new Date(p.start);
+            var day = d.getDate() + '/' + (d.getMonth() + 1);
+            var right = p.onAir ? '<span class="drawer-playing-pill"><span class="drawer-live-dot"></span>ĐANG PHÁT</span>' :
+                p.replay ? '<span class="guide-replay-pill">XEM LẠI</span>' :
+                p.past ? '<span class="guide-past">Đã phát</span>' : '';
+            html += '<div class="drawer-ch-item guide-item' + (p.past ? ' past' : '') + (p.onAir ? ' current' : '') + (i === guideFocus ? ' focused' : '') + '">' +
+                '<div class="drawer-ch-left">' +
+                    '<span class="drawer-ch-num guide-time">' + TPGuide.fmtHm(p.start) + '</span>' +
+                    (day !== lastDay && i > start ? '<span class="guide-day">' + esc(day) + '</span>' : '') +
+                    '<span class="drawer-ch-name">' + esc(p.title) + '</span>' +
+                '</div>' +
+                '<div class="drawer-ch-right">' + right + '</div>' +
+            '</div>';
+            lastDay = day;
+        }
+        listEl.innerHTML = html;
+    }
+
+    function handleGuideKey(code) {
+        var items = guideData ? guideData.items : [];
+        if (code === 38 && guideFocus > 0) { guideFocus--; renderDrawer(); }
+        else if (code === 40 && guideFocus + 1 < items.length) { guideFocus++; renderDrawer(); }
+        else if (code === 37) { guideFocus = Math.max(0, guideFocus - 8); renderDrawer(); }
+        else if (code === 39) { guideFocus = Math.min(items.length - 1, guideFocus + 8); renderDrawer(); }
+        else if (code === 13) {
+            var p = items[guideFocus];
+            if (!p) return true;
+            if (p.onAir) { closeDrawer(); return true; }
+            if (p.replay) {
+                // Leave live TV and play the station's official upload of this bulletin
+                var video = p.replay;
+                close();
+                TPGuide.openVideo(video);
+            } else if (window.TPToast) {
+                TPToast(p.past ? 'Chương trình này chưa có bản xem lại chính thức' : ('Bắt đầu lúc ' + TPGuide.fmtHm(p.start)));
+            }
+        }
+        return true;
+    }
+
     function closeDrawer() {
         drawerOpen = false;
         var drawer = document.getElementById('player-drawer');
@@ -1394,6 +1483,10 @@ var TPPlayer = (function () {
             }
         }
 
+        if (mode === 'live' && drawerZone === 'guide') {
+            renderGuideDrawer(titleEl, srvEl, listEl);
+            return;
+        }
         if (mode === 'live') {
             if (titleEl) titleEl.textContent = 'Danh sách kênh (' + liveChannels.length + ')';
             if (srvEl) {
@@ -1473,6 +1566,7 @@ var TPPlayer = (function () {
             closeDrawer();
             return true;
         }
+        if (mode === 'live' && drawerZone === 'guide') return handleGuideKey(code);
         if (mode === 'live') {
             if (code === 38) {
                 drawerChFocus = (drawerChFocus - 1 + liveChannels.length) % liveChannels.length;
@@ -1533,6 +1627,7 @@ var TPPlayer = (function () {
         else if (id === 'switchlang') switchLanguageMidPlayback();
         else if (id.indexOf('lang:') === 0) switchToServer(parseInt(id.slice(5), 10));
         else if (id === 'drawer') openDrawer();
+        else if (id === 'guide') openGuide();
         else if (id === 'ch_prev') playLiveChannel(liveIdx - 1);
         else if (id === 'ch_next') playLiveChannel(liveIdx + 1);
         else if (id === 'reload') playLiveChannel(liveIdx);

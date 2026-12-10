@@ -304,6 +304,8 @@
         var tricolorHtml = brand.isVtv ? '<div class="vtv-tricolor"><span class="vtv-c-r"></span><span class="vtv-c-g"></span><span class="vtv-c-b"></span></div>' : '';
 
         var chNum = ch.num ? (ch.num < 10 ? ('0' + ch.num) : String(ch.num)) : '';
+        var nn = TPGuide.nowNext(ch);
+        var onAir = nn.now ? nn.now.title : '';
 
         return '<div class="channel-card' + (isActiveCh ? ' active-ch' : '') + (focused ? ' focused' : '') + '">' +
             '<div class="channel-accent-bar" style="background:' + esc(brand.accent) + ';"></div>' +
@@ -321,7 +323,8 @@
                     (isActiveCh ? '<span class="channel-active-pill">VỪA XEM</span>' : '') +
                 '</div>' +
                 '<div class="channel-name">' + esc(ch.name) + '</div>' +
-                '<div class="channel-group">' + esc(ch.groupLabel || 'Truyền hình VN') + '</div>' +
+                (onAir ? ('<div class="channel-group channel-onair">' + esc(onAir) + '</div>') :
+                    ('<div class="channel-group">' + esc(ch.groupLabel || 'Truyền hình VN') + '</div>')) +
             '</div>' +
         '</div>';
     }
@@ -694,6 +697,10 @@
         if (sports.length) {
             rows.push({ id: 'hub-sports', kind: 'channels', title: 'Bóng Đá & Thể Thao', badge: 'Trực tiếp', items: sports.slice(0, 15) });
         }
+        var news = TPGuide.latestReplays(20);
+        if (news.length) {
+            rows.push({ id: 'hub-replays', kind: 'videos', title: 'Xem Lại Thời Sự', badge: 'VTV24 · HTV · Đài Hà Nội', items: news });
+        }
         if (recs && recs.length > 0) {
             rows.push({ id: 'recommend', title: 'Dành Riêng Cho Bạn', badge: 'Gợi ý theo gu xem', items: recs });
         }
@@ -836,29 +843,11 @@
         else renderFootballHero(null, 'none');
     }
 
-    // Full-screen YouTube player for official highlight videos (BACK / OK closes it)
-    function openVideoOverlay(video) {
-        if (!video || !video.id) return;
-        closeVideoOverlay();
-        var ov = document.createElement('div');
-        ov.id = 'video-overlay';
-        ov.innerHTML = '<iframe src="https://www.youtube-nocookie.com/embed/' + encodeURIComponent(video.id) +
-            '?autoplay=1&rel=0&modestbranding=1&playsinline=1" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>' +
-            '<div class="video-overlay-hint"><span class="kbd">BACK</span> Đóng</div>';
-        document.body.appendChild(ov);
-        state.videoOverlayOpen = true;
-    }
-
-    function closeVideoOverlay() {
-        var ov = document.getElementById('video-overlay');
-        if (ov) ov.parentNode.removeChild(ov);
-        state.videoOverlayOpen = false;
-    }
 
     function playFootballItem(item, kind) {
         if (!item) return;
         if (kind === 'videos') {
-            openVideoOverlay(item);
+            TPGuide.openVideo(item);
         } else if (kind === 'matches') {
             var sports = TPIptv.filterByGroup(state.liveAllChannels || [], 'sports');
             TPToast(item.home.name + ' - ' + item.away.name + ' · ' + (item.state === 'pre' ? fmtMatchTime(item.date) : item.status) +
@@ -928,7 +917,7 @@
         var parts = [row.id, row.kind || 'movies', row.title, row.badge || ''];
         for (var i = 0; i < row.items.length; i++) {
             var it = row.items[i];
-            parts.push(row.kind === 'channels' ? (it.id + ':' + (it.flaky ? 1 : 0)) :
+            parts.push(row.kind === 'channels' ? (it.id + ':' + (it.flaky ? 1 : 0) + ':' + ((TPGuide.nowNext(it).now || {}).title || '')) :
                 row.kind === 'matches' ? (it.id + ':' + it.state + ':' + it.home.score + '-' + it.away.score) :
                 row.kind === 'videos' ? it.id :
                 (it.slug + ':' + (row.showProgress ? (it.pct || 0) : '')));
@@ -1165,6 +1154,10 @@
         activateHomeVisibleImages(state.homeRowIdx, state.homeColIdx);
         if (isChRow) {
             if (cardTrack) activateLazyRange(cardTrack, 'img.channel-logo-img', 0, state.homeColIdx + 6);
+            return;
+        }
+        if (row.kind === 'videos' && state.homeMode !== 'football') {
+            if (cardTrack) activateLazyRange(cardTrack, 'img', 0, state.homeColIdx + 6);
             return;
         }
         if (row.kind === 'matches' || row.kind === 'videos') {
@@ -2565,8 +2558,9 @@
     function handleKeyCode(code) {
         if (!state.ready) return;
 
-        if (state.videoOverlayOpen) {
-            if (code === 10009 || code === 27 || code === 8 || code === 13 || code === 413) closeVideoOverlay();
+        // Full-screen official video (highlights / news replays): BACK or OK closes it
+        if (TPGuide.isVideoOpen()) {
+            if (code === 10009 || code === 27 || code === 8 || code === 13 || code === 413) TPGuide.closeVideo();
             return;
         }
 
@@ -2740,6 +2734,14 @@
         if (searchIcoEl) searchIcoEl.innerHTML = ico('search', 22);
         updateClocks();
         setInterval(updateClocks, 15000);
+
+        // TV guide + news replays (CI-generated on GitHub Pages): refresh channel cards when ready
+        var onGuide = function () {
+            if (state.homeData && (state.homeMode === 'hub' || state.homeMode === 'football')) refreshHomeDynamicRows();
+            if (state.focusArea === 'livetv' && state.liveLoaded) { renderLiveTVGridDOM(); updateLiveTVFocus(); }
+        };
+        setTimeout(function () { TPGuide.load(onGuide); }, 1500);
+        setInterval(function () { TPGuide.load(onGuide); onGuide(); }, 5 * 60 * 1000);
 
         document.addEventListener('keydown', function (e) {
             var code = e.keyCode || e.which;

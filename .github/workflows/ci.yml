@@ -16,7 +16,7 @@ on:
   pull_request:
   workflow_dispatch:
   schedule:
-    - cron: '17 */3 * * *'   # refresh football / TV guide data every 3 hours (web only, no new app version)
+    - cron: '17 */3 * * *'   # refresh football, TV guide and replay data every 3 hours (web only, no new app version)
 
 permissions:
   contents: write
@@ -59,6 +59,8 @@ jobs:
       - run: node scripts/build.js --platform web --version "$VERSION" --sha "$GITHUB_SHA"
       - name: Football data (fixtures + official highlights)
         run: node scripts/football.js dist/web/data/football.json
+      - name: TV guide (open-epg) + news replays (official YouTube channels)
+        run: node scripts/tvguide.js dist/web/data
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist/web
