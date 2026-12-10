@@ -6,6 +6,7 @@ plugins {
 def vName = System.getenv('VERSION_NAME') ?: '1.0.0'
 def vCode = (System.getenv('VERSION_CODE') ?: '1').toInteger()
 def ksFile = System.getenv('ANDROID_KEYSTORE_FILE')
+def hasKeystore = ksFile != null && new File(ksFile).exists()
 
 android {
     namespace 'vn.tantv.app'
@@ -21,7 +22,7 @@ android {
 
     signingConfigs {
         release {
-            if (ksFile && file(ksFile).exists()) {
+            if (hasKeystore) {
                 storeFile file(ksFile)
                 storeType 'pkcs12'
                 storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
@@ -35,7 +36,7 @@ android {
         release {
             minifyEnabled false
             // Same key for every release so updates install over the old app
-            signingConfig (ksFile && file(ksFile).exists()) ? signingConfigs.release : signingConfigs.debug
+            signingConfig hasKeystore ? signingConfigs.release : signingConfigs.debug
         }
     }
 
