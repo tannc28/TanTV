@@ -786,7 +786,7 @@
                 '<span class="match-score">' + esc(t.score || '') + '</span>' +
             '</div>';
         }
-        var status = m.state === 'in' ? ('<span class="match-live">● ' + esc(m.status || 'LIVE') + '</span>') :
+        var status = m.state === 'in' ? ('<span class="match-live"><span class="match-live-dot"></span>' + esc(m.status || 'LIVE') + '</span>') :
             m.state === 'post' ? esc(m.status || 'Kết thúc') : esc(fmtMatchTime(m.date));
         return '<div class="match-card">' +
             '<div class="match-league">' + esc(m.league) + '</div>' +

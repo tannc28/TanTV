@@ -2517,3 +2517,13 @@ body.playing-video #splash {
     color: #fff;
     font-size: 18px;
 }
+
+.match-live-dot {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    margin-right: 7px;
+    border-radius: 50%;
+    background: #ff3b46;
+    vertical-align: 1px;
+}
