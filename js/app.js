@@ -724,7 +724,7 @@
             if (cb) setTimeout(cb, 0);
             return;
         }
-        var base = (window.TANTV_BUILD && TANTV_BUILD.otaBase) || 'https://tannc28.github.io/TanTV/';
+        var base = (window.TANTV_BUILD && TANTV_BUILD.otaBase) || 'https://tantv.tannc28-bot-personal.workers.dev/';
         var xhr = new XMLHttpRequest();
         xhr.open('GET', base + 'data/football.json?t=' + now, true);
         xhr.timeout = 10000;

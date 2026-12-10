@@ -1,17 +1,16 @@
 /**
- * TanTV stream proxy (Cloudflare Worker) — lets the WEB version play live TV streams that
- * browsers block: servers without CORS headers, and plain http:// streams on the https site.
- * TV (Tizen) and Android TV builds never use it.
- *
- *   GET https://<worker>/?url=<encoded stream url>
+ * TanTV on Cloudflare (Worker + static assets, see ../wrangler.toml):
+ *   - serves the web build (dist/web: app, version.json for OTA updates, data/*.json, config/)
+ *   - /proxy?url=<encoded stream url>: stream proxy that lets the WEB version play live TV streams
+ *     browsers block (no CORS headers, or plain http:// on the https site). TV / Android never use it.
  *
  * - follows redirects, adds Access-Control-Allow-Origin: *
  * - HLS playlists are rewritten so every segment / key / sub-playlist URL is absolute
  *   (the player then routes those through the proxy too)
  * - only http(s) URLs of HLS playlists / media segments are accepted (not an open proxy for pages)
  *
- * Deploy (free Cloudflare account):  cd proxy && npx wrangler login && npx wrangler deploy
- * then set "web": { "streamProxy": "https://tantv-proxy.<you>.workers.dev/" } in config/sources.json
+ * Deployed by CI (npx wrangler deploy from the repo root). Standalone use (no assets) still works:
+ * cd proxy && npx wrangler deploy  ->  https://tantv-proxy.<you>.workers.dev/?url=...
  */
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -31,8 +30,7 @@ function absolutize(text, base) {
   }).join('\n');
 }
 
-export default {
-  async fetch(req) {
+export async function handleProxy(req) {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     const target = new URL(req.url).searchParams.get('url');
     if (!target) return new Response('TanTV stream proxy OK', { headers: CORS });
@@ -66,5 +64,12 @@ export default {
       return new Response(absolutize(text, finalUrl), { status: upstream.status, headers: out });
     }
     return new Response(upstream.body, { status: upstream.status, headers: out });
+}
+
+export default {
+  async fetch(req, env) {
+    const path = new URL(req.url).pathname;
+    if (env && env.ASSETS && path !== '/proxy' && path !== '/proxy/') return env.ASSETS.fetch(req);
+    return handleProxy(req);
   }
 };

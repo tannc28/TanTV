@@ -10,7 +10,7 @@
 |---|---|---|---|
 | Samsung Tizen 3.0+ | `TanTV-<ver>.wgt` | AVPlay (phần cứng) | bấm đúp **`TanTV Deploy.command`** (hoặc `python3 scripts/tantv_deploy.py`) |
 | Android TV | `TanTV-<ver>.apk` | WebView + hls.js | cài APK (sideload) |
-| Web | GitHub Pages | hls.js | https://tannc28.github.io/TanTV/ |
+| Web | Cloudflare Worker | hls.js | https://tantv.tannc28-bot-personal.workers.dev/ |
 
 - **CI** (`.github/workflows/ci.yml`): mỗi push chạy audit ES5, build cả 3 nền tảng. Push lên `main` thì
   deploy web lên GitHub Pages và tạo GitHub Release (`v1.0.<run>`) kèm `.wgt` + `.apk`.

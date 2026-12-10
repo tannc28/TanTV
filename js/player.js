@@ -90,7 +90,8 @@ var TPPlayer = (function () {
     var hudButtons = [];
     var onCloseCallback = null;
     var html5El = null;
-    var hlsInstance = null;       // hls.js engine for browsers / Android WebView without native HLS
+    var hlsInstance = null;
+    var nextStreamDirect = false;  // web: load the next live stream without the proxy       // hls.js engine for browsers / Android WebView without native HLS
     var hlsJsState = 'none';      // 'none' | 'loading' | 'ready' | 'failed'
     var hlsJsWaiters = [];
     var playToken = 0;
@@ -222,7 +223,10 @@ var TPPlayer = (function () {
     function webStreamProxy() {
         var B = window.TANTV_BUILD || {};
         if (B.platform !== 'web' && B.platform !== 'dev') return '';
-        return (window.TPRemote && TPRemote.get('web.streamProxy', '')) || '';
+        var configured = (window.TPRemote && TPRemote.get('web.streamProxy', '')) || '';
+        if (configured) return configured;
+        // Served by our Cloudflare Worker: its /proxy endpoint is right here
+        return (B.otaBase && (location.origin + '/') === B.otaBase) ? '/proxy' : '';
     }
 
     function proxied(proxy, u) {
@@ -762,7 +766,8 @@ var TPPlayer = (function () {
             // Web: live streams go through the optional proxy (CORS / http-on-https); without it,
             // plain http:// streams cannot load on an https page at all.
             var proxy = webStreamProxy();
-            var viaProxy = !!(proxy && usingHlsJs && (mode === 'live' || /^http:/i.test(url)));
+            var viaProxy = !!(proxy && usingHlsJs && !nextStreamDirect && (mode === 'live' || /^http:/i.test(url)));
+            nextStreamDirect = false;
             if (!viaProxy && /^http:/i.test(url) && location.protocol === 'https:') {
                 failOnce('MIXED_CONTENT');
                 return;
@@ -1030,7 +1035,15 @@ var TPPlayer = (function () {
         playToken++;
         var myToken = playToken;
 
-        var urls = buildLiveCandidateUrls(ch);
+        // Web with a stream proxy: try each https URL directly first (works when the source allows
+        // CORS and avoids the proxy's region), then through the proxy.
+        var plain = buildLiveCandidateUrls(ch);
+        var urls = [];
+        var webProxy = webStreamProxy();
+        for (var pu = 0; pu < plain.length; pu++) {
+            if (webProxy && /^https:/i.test(plain[pu])) urls.push({ url: plain[pu], direct: true });
+            urls.push({ url: plain[pu], direct: false });
+        }
         var lastErr = '';
 
         function tryLiveUrl(uIdx) {
@@ -1050,7 +1063,8 @@ var TPPlayer = (function () {
             if (uIdx > 0) {
                 setSpinner(true, 'Đang thử nguồn dự phòng cho ' + ch.name + '...');
             }
-            startStreamUrl(urls[uIdx], 0, myToken, function (errMsg) {
+            nextStreamDirect = urls[uIdx].direct;
+            startStreamUrl(urls[uIdx].url, 0, myToken, function (errMsg) {
                 if (myToken !== playToken || !active) return;
                 lastErr = errMsg;
                 tryLiveUrl(uIdx + 1);

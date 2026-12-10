@@ -4,8 +4,8 @@ window.TANTV_BUILD = {
     sha: 'dev',
     builtAt: '',
     platform: 'dev',
-    // Where the web build, version.json (OTA) and config/sources.json are published
-    otaBase: 'https://tannc28.github.io/TanTV/',
+    // Where the web build, version.json (OTA), data/ and config/ are published (Cloudflare Worker)
+    otaBase: 'https://tantv.tannc28-bot-personal.workers.dev/',
     // App files, in load order. version.json on the server carries the same lists for remote updates.
     css: ['css/app.css', 'css/player.css'],
     js: [

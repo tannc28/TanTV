@@ -10,7 +10,7 @@ var TPGuide = (function () {
     var CACHE_KEY = 'tantv.tvguide.v1';
     var TTL = 2 * 60 * 60 * 1000;
     var B = window.TANTV_BUILD || {};
-    var BASE = (B.otaBase || 'https://tannc28.github.io/TanTV/') + 'data/';
+    var BASE = (B.otaBase || 'https://tantv.tannc28-bot-personal.workers.dev/') + 'data/';
 
     var epg = null;      // { alias: {normKey: channelId}, ch: {channelId: [[startSec, endSec, title], ...]} }
     var loadedTs = 0;

@@ -1,0 +1,10 @@
+# TanTV web on Cloudflare: one Worker serves the web build + OTA/data files and the /proxy endpoint.
+# CI builds dist/web (scripts/build.js, football.js, tvguide.js) and runs `npx wrangler deploy`.
+name = "tantv"
+main = "proxy/worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[assets]
+directory = "./dist/web"
+binding = "ASSETS"

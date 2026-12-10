@@ -11,7 +11,7 @@ var TPRemote = (function () {
     var STORE_KEY = 'tantv.remote_cfg.v1';
     var FETCH_TIMEOUT_MS = 8000;
     var B = window.TANTV_BUILD || {};
-    var CONFIG_URL = (B.otaBase || 'https://tannc28.github.io/TanTV/') + 'config/sources.json';
+    var CONFIG_URL = (B.otaBase || 'https://tantv.tannc28-bot-personal.workers.dev/') + 'config/sources.json';
 
     function readStored() {
         try {

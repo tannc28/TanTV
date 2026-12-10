@@ -64,6 +64,11 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist/web
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web
+          path: dist/web
+          include-hidden-files: true
 
   tizen:
     needs: check
@@ -144,6 +149,32 @@ jobs:
     steps:
       - id: deploy
         uses: actions/deploy-pages@v4
+
+  # Main host: one Cloudflare Worker serving the web build, OTA files, data and /proxy (wrangler.toml)
+  deploy-cloudflare:
+    if: >-
+      always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&
+      needs.web.result == 'success' &&
+      (needs.tizen.result == 'success' || (github.event_name == 'schedule' && needs.tizen.result == 'skipped')) &&
+      (needs.android.result == 'success' || (github.event_name == 'schedule' && needs.android.result == 'skipped'))
+    needs: [web, tizen, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: web
+          path: dist/web
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Deploy to Cloudflare Workers
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "::warning::CLOUDFLARE_API_TOKEN secret missing: Cloudflare not updated"; exit 0; fi
+          npx --yes wrangler@4 deploy
 
   release:
     if: github.event_name != 'pull_request' && github.event_name != 'schedule' && github.ref == 'refs/heads/main'
