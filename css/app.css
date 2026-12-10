@@ -2497,3 +2497,55 @@ html.has-mouse .drawer-ep-btn:hover {
 }
 
 html.has-mouse .nav-item:hover { background: rgba(255, 255, 255, 0.08); }
+
+/* ==================== "Xem tất cả" card at the end of a Phim row ==================== */
+.card.card-more {
+    background: rgba(255, 255, 255, 0.05);
+    border: 2px dashed rgba(255, 255, 255, 0.22);
+}
+
+.card-more-inner {
+    height: 100%;
+    display: -webkit-flex;
+    display: flex;
+    -webkit-flex-direction: column;
+    flex-direction: column;
+    -webkit-align-items: center;
+    align-items: center;
+    -webkit-justify-content: center;
+    justify-content: center;
+    padding: 0 16px;
+    text-align: center;
+    color: #ffffff;
+}
+
+.card-more-ico {
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.12);
+    display: -webkit-flex;
+    display: flex;
+    -webkit-align-items: center;
+    align-items: center;
+    -webkit-justify-content: center;
+    justify-content: center;
+    margin-bottom: 16px;
+}
+
+.card-more-label {
+    font-size: 21px;
+    font-weight: 700;
+}
+
+.card-more-sub {
+    margin-top: 8px;
+    font-size: 15px;
+    color: rgba(255, 255, 255, 0.6);
+}
+
+.card.card-more.focused {
+    border-style: solid;
+    border-color: #ffffff;
+    background: rgba(255, 255, 255, 0.12);
+}

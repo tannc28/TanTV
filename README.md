@@ -26,6 +26,9 @@
   Việt Nam + kênh thể thao quốc tế miễn phí từ iptv-org (TV/Android tự dò và bỏ kênh chết).
 - **Lịch phát sóng**: open-epg.com (CI → `data/epg.json`); thẻ kênh và player hiện "Đang phát / Tiếp theo".
   "Xem lại" dùng thuộc tính catch-up chuẩn m3u (`catchup`, `catchup-source`, `catchup-days`) của playlist.
+- **Trang Phim**: hàng "Phim Netflix / Disney+ / HBO Max / Apple TV+ / Prime Video" (CI lấy danh mục công khai
+  của từng nền tảng rồi tìm phim tương ứng trên KKPhim theo mã IMDb → `data/catalogs.json`), hàng theo quốc gia
+  và thể loại, và thẻ "Xem tất cả" cuối mỗi hàng mở trang lọc (ngôn ngữ / quốc gia / thể loại).
 - **Truyền hình trên web**: nhiều nguồn IPTV chặn trình duyệt (không có CORS, hoặc chỉ có `http://` trong khi
   web chạy `https://`). TV / Android không bị. Worker `tantv` có sẵn `/proxy`: bản web trên Cloudflare tự thử
   phát thẳng trước, không được thì đi qua proxy. (Có thể đặt proxy khác bằng `"web": { "streamProxy": ... }`

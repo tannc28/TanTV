@@ -355,7 +355,8 @@
         { val: 'nhat-ban', label: 'Nhật Bản' },
         { val: 'viet-nam', label: 'Việt Nam' },
         { val: 'thai-lan', label: 'Thái Lan' },
-        { val: 'hong-kong', label: 'Hồng Kông' }
+        { val: 'hong-kong', label: 'Hồng Kông' },
+        { val: 'an-do', label: 'Ấn Độ' }
     ];
 
     var CAT_FILTERS = [
@@ -558,6 +559,7 @@
 
     function switchToNav(idx) {
         if (idx < 0 || idx >= NAV_ITEMS.length) return;
+        state.browseReturn = false;
         state.activeNavIdx = idx;
         state.sidebarFocusIdx = idx;
         var nav = NAV_ITEMS[idx];
@@ -845,9 +847,68 @@
         }
     }
 
+    // "Xem tất cả" targets for the Phim page rows (opens the filter page)
+    var ROW_BROWSE = {
+        chieurap: { type: 'phim-chieu-rap' },
+        'lt-le': { type: 'phim-le', lang: 'long-tieng' },
+        'lt-bo': { type: 'phim-bo', lang: 'long-tieng' },
+        'lt-hh': { type: 'hoat-hinh', lang: 'long-tieng' },
+        'tm-le': { type: 'phim-le', lang: 'thuyet-minh' },
+        le: { type: 'phim-le' },
+        han: { type: 'phim-bo', country: 'han-quoc' },
+        trung: { type: 'phim-bo', country: 'trung-quoc' },
+        aumy: { type: 'phim-le', country: 'au-my' },
+        anime: { type: 'hoat-hinh' },
+        vn: { type: 'phim-le', country: 'viet-nam' }
+    };
+
+    // Extra Phim-page data: streaming platform rows (CI catalogs) and country / genre rows
+    function ensureMoviesExtras() {
+        if (!state.catalogRowsLoading && !state.catalogRows) {
+            state.catalogRowsLoading = true;
+            TPApi.fetchCatalogs(function (platforms) {
+                state.catalogRowsLoading = false;
+                state.catalogRows = platforms || [];
+                if (state.homeMode === 'movies' && state.homeData) refreshHomeDynamicRows();
+            });
+        }
+        if (!state.extraRowsLoading && !state.extraRows) {
+            state.extraRowsLoading = true;
+            TPApi.fetchExtraRows(function (rows) {
+                state.extraRowsLoading = false;
+                state.extraRows = rows || [];
+                if (state.homeMode === 'movies' && state.homeData) refreshHomeDynamicRows();
+            });
+        }
+    }
+
+    function buildMoviesRows(data, recs) {
+        var base = buildMoviesRowsBase(data, recs);
+        ensureMoviesExtras();
+        var rows = [];
+        for (var i = 0; i < base.length; i++) {
+            var r = base[i];
+            if (ROW_BROWSE[r.id]) r.browse = ROW_BROWSE[r.id];
+            rows.push(r);
+            if (r.id === 'top10') {
+                var plats = state.catalogRows || [];
+                for (var p = 0; p < plats.length; p++) {
+                    rows.push({ id: 'plat-' + plats[p].id, title: 'Phim ' + plats[p].name, badge: 'Có trên ' + plats[p].name, items: plats[p].items });
+                }
+            }
+        }
+        var extra = state.extraRows || [];
+        for (var e = 0; e < extra.length; e++) rows.push(extra[e]);
+        return rows;
+    }
+
     function buildHomeRows(data, recs) {
         if (state.homeMode === 'football') return buildFootballRows();
         if (state.homeMode === 'hub') return buildHubRows(data, recs);
+        return buildMoviesRows(data, recs);
+    }
+
+    function buildMoviesRowsBase(data, recs) {
         var rows = [];
         var cont = TPStorage.getContinueWatching();
         if (cont.length > 0) {
@@ -914,7 +975,7 @@
     }
 
     function homeRowSignature(row) {
-        var parts = [row.id, row.kind || 'movies', row.title, row.badge || ''];
+        var parts = [row.id, row.kind || 'movies', row.title, row.badge || '', row.browse ? 'more' : ''];
         for (var i = 0; i < row.items.length; i++) {
             var it = row.items[i];
             parts.push(row.kind === 'channels' ? (it.id + ':' + (it.flaky ? 1 : 0) + ':' + ((TPGuide.nowNext(it).now || {}).title || '')) :
@@ -937,6 +998,13 @@
                     showProgress: !!row.showProgress
                 });
             }
+        }
+        if (row.browse) {
+            cardsHtml += '<div class="card card-more"><div class="card-more-inner">' +
+                '<span class="card-more-ico">' + ico('chevron-right', 34) + '</span>' +
+                '<span class="card-more-label">Xem tất cả</span>' +
+                '<span class="card-more-sub">' + esc(row.title) + '</span>' +
+            '</div></div>';
         }
         return '<div class="movie-row' + (row.kind ? (' ' + row.kind + '-row') : '') + (row.kind === 'channels' ? ' channel-row' : '') + '" id="home-row-' + r + '">' +
             '<div class="row-header">' +
@@ -1094,6 +1162,11 @@
         wrap.innerHTML = html;
     }
 
+    // Focusable cards in a row (+1 for the trailing "Xem tất cả" card)
+    function rowLen(row) {
+        return row ? row.items.length + (row.browse ? 1 : 0) : 0;
+    }
+
     function updateHomeFocus() {
         var prev = document.querySelectorAll('#view-home .focused');
         for (var i = 0; i < prev.length; i++) {
@@ -1119,8 +1192,8 @@
         }
 
         var row = state.homeRows[state.homeRowIdx];
-        if (!row || !row.items.length) return;
-        if (state.homeColIdx >= row.items.length) state.homeColIdx = row.items.length - 1;
+        if (!row || !rowLen(row)) return;
+        if (state.homeColIdx >= rowLen(row)) state.homeColIdx = rowLen(row) - 1;
         if (state.homeColIdx < 0) state.homeColIdx = 0;
 
         // Vertical scroll: rows can have different heights (movie rows vs channel rows)
@@ -1142,7 +1215,7 @@
             }
             var stride = isChRow ? 344 : isWideRow ? 384 : (row.top10 ? 304 : 226);
             var visibleCols = isWideRow ? 4 : (row.top10 ? 5 : 7);
-            var maxOffset = Math.max(0, (row.items.length - visibleCols) * stride);
+            var maxOffset = Math.max(0, (rowLen(row) - visibleCols) * stride);
             var targetX = Math.max(0, (state.homeColIdx - 1) * stride);
             if (targetX > maxOffset) targetX = maxOffset;
             setTranslate(cardTrack, -targetX, 0);
@@ -1162,6 +1235,7 @@
 
         // Debounced hero crossfade update + 500ms detail prefetch
         var focusedMovie = row.items[state.homeColIdx];
+        if (!focusedMovie) return; // "Xem tất cả" card
         var tag = row.top10 ? (row.title.toUpperCase() + '  #' + (state.homeColIdx + 1)) : row.title.toUpperCase();
         clearTimeout(state.heroDebounce);
         state.heroDebounce = setTimeout(function () {
@@ -1278,11 +1352,11 @@
             if (state.homeColIdx > 0) { state.homeColIdx--; updateHomeFocus(); }
             else { openSidebar(); }
         } else if (code === 39) {
-            if (state.homeColIdx + 1 < row.items.length) { state.homeColIdx++; updateHomeFocus(); }
+            if (state.homeColIdx + 1 < rowLen(row)) { state.homeColIdx++; updateHomeFocus(); }
         } else if (code === 38) {
             if (state.homeRowIdx > 0) {
                 state.homeRowIdx--;
-                state.homeColIdx = Math.min(state.homeColIdx, state.homeRows[state.homeRowIdx].items.length - 1);
+                state.homeColIdx = Math.min(state.homeColIdx, rowLen(state.homeRows[state.homeRowIdx]) - 1);
                 updateHomeFocus();
             } else {
                 state.homeZone = 'hero';
@@ -1292,7 +1366,7 @@
         } else if (code === 40) {
             if (state.homeRowIdx + 1 < state.homeRows.length) {
                 state.homeRowIdx++;
-                state.homeColIdx = Math.min(state.homeColIdx, state.homeRows[state.homeRowIdx].items.length - 1);
+                state.homeColIdx = Math.min(state.homeColIdx, rowLen(state.homeRows[state.homeRowIdx]) - 1);
                 updateHomeFocus();
             }
         } else if (code === 13) {
@@ -1306,9 +1380,50 @@
                 playFootballItem(row.items[state.homeColIdx], row.kind);
                 return;
             }
+            if (row.browse && state.homeColIdx === row.items.length) {
+                openBrowse(row.browse, row.title);
+                return;
+            }
             var m = row.items[state.homeColIdx];
             if (m) openDetail(m.slug, 'home', false, m);
         }
+    }
+
+    function filterIndex(list, val) {
+        for (var i = 0; i < list.length; i++) if (list[i].val === (val || '')) return i;
+        return 0;
+    }
+
+    // Filter page opened from a row's "Xem tất cả"; BACK returns to the row
+    function openBrowse(b, title) {
+        state.browseType = b.type || 'phim-le';
+        state.browseTitle = title || 'Tất cả phim';
+        state.browseLangIdx = filterIndex(LANG_FILTERS, b.lang);
+        state.browseCountryIdx = filterIndex(COUNTRY_FILTERS, b.country);
+        state.browseCatIdx = filterIndex(CAT_FILTERS, b.cat);
+        state.browseZone = 'grid';
+        state.browseGridIdx = 0;
+        state.browseReturn = true;
+        var views = ['home', 'browse', 'search', 'mylist', 'livetv'];
+        for (var i = 0; i < views.length; i++) {
+            var el = document.getElementById('view-' + views[i]);
+            if (el) el.className = (views[i] === 'browse') ? 'view active' : 'view';
+        }
+        state.focusArea = 'browse';
+        renderSidebar();
+        loadBrowse(true);
+    }
+
+    function closeBrowseToHome() {
+        state.browseReturn = false;
+        var views = ['home', 'browse', 'search', 'mylist', 'livetv'];
+        for (var i = 0; i < views.length; i++) {
+            var el = document.getElementById('view-' + views[i]);
+            if (el) el.className = (views[i] === 'home') ? 'view active' : 'view';
+        }
+        state.focusArea = 'home';
+        renderSidebar();
+        updateHomeFocus();
     }
 
     // ==================== VIEW 2: BROWSE / FILTER GRID ====================
@@ -1421,7 +1536,8 @@
 
     function handleBrowseKey(code) {
         if (code === 10009 || code === 27 || code === 8) {
-            openSidebar();
+            if (state.browseReturn) closeBrowseToHome();
+            else openSidebar();
             return;
         }
         var cols = 7;

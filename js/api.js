@@ -395,8 +395,87 @@ var TPApi = (function () {
         });
     }
 
+    function shallowCopy(o, over) {
+        var r = {};
+        var k;
+        for (k in o) if (o.hasOwnProperty(k)) r[k] = o[k];
+        for (k in over) if (over.hasOwnProperty(k)) r[k] = over[k];
+        return r;
+    }
+
+    /* ---------- Extra rows for the Phim page (loaded when the page opens, cached 6h) ---------- */
+    var EXTRA_KEY = 'tantv.extra_rows.v1';
+    var EXTRA_TTL = 6 * 60 * 60 * 1000;
+    var EXTRA_ROWS = [
+        { id: 'qg-han', title: 'Phim Hàn Quốc', ep: '/v1/api/quoc-gia/han-quoc', browse: { type: 'all', country: 'han-quoc' } },
+        { id: 'qg-trung', title: 'Phim Trung Quốc', ep: '/v1/api/quoc-gia/trung-quoc', browse: { type: 'all', country: 'trung-quoc' } },
+        { id: 'qg-nhat', title: 'Phim Nhật Bản', ep: '/v1/api/quoc-gia/nhat-ban', browse: { type: 'all', country: 'nhat-ban' } },
+        { id: 'qg-thai', title: 'Phim Thái Lan', ep: '/v1/api/quoc-gia/thai-lan', browse: { type: 'all', country: 'thai-lan' } },
+        { id: 'qg-ando', title: 'Phim Ấn Độ', ep: '/v1/api/quoc-gia/an-do', browse: { type: 'all', country: 'an-do' } },
+        { id: 'tl-hanhdong', title: 'Hành Động', ep: '/v1/api/the-loai/hanh-dong', browse: { type: 'all', cat: 'hanh-dong' } },
+        { id: 'tl-kinhdi', title: 'Kinh Dị', ep: '/v1/api/the-loai/kinh-di', browse: { type: 'all', cat: 'kinh-di' } },
+        { id: 'tl-haihuoc', title: 'Hài Hước', ep: '/v1/api/the-loai/hai-huoc', browse: { type: 'all', cat: 'hai-huoc' } },
+        { id: 'tl-tinhcam', title: 'Tình Cảm', ep: '/v1/api/the-loai/tinh-cam', browse: { type: 'all', cat: 'tinh-cam' } },
+        { id: 'tl-cotrang', title: 'Cổ Trang', ep: '/v1/api/the-loai/co-trang', browse: { type: 'all', cat: 'co-trang' } },
+        { id: 'tl-vientuong', title: 'Viễn Tưởng', ep: '/v1/api/the-loai/vien-tuong', browse: { type: 'all', cat: 'vien-tuong' } },
+        { id: 'tl-hinhsu', title: 'Hình Sự', ep: '/v1/api/the-loai/hinh-su', browse: { type: 'all', cat: 'hinh-su' } }
+    ];
+
+    function fetchExtraRows(cb) {
+        try {
+            var c = JSON.parse(localStorage.getItem(EXTRA_KEY) || 'null');
+            if (c && c.rows && Date.now() - c.ts < EXTRA_TTL) { setTimeout(function () { cb(c.rows); }, 0); return; }
+        } catch (e) {}
+        var tasks = {};
+        EXTRA_ROWS.forEach(function (r) {
+            tasks[r.id] = function (next) { fetchList(r.ep, { page: 1, limit: 18 }, next); };
+        });
+        parallel(tasks, function (res) {
+            var rows = [];
+            EXTRA_ROWS.forEach(function (r) {
+                if (res[r.id] && res[r.id].length) rows.push({ id: r.id, title: r.title, browse: r.browse, items: res[r.id] });
+            });
+            try { localStorage.setItem(EXTRA_KEY, JSON.stringify({ ts: Date.now(), rows: rows })); } catch (e2) {}
+            cb(rows);
+        });
+    }
+
+    /* ---------- Streaming platform rows (Netflix, Disney+...): CI-built data/catalogs.json ---------- */
+    var CATALOG_KEY = 'tantv.catalogs.v1';
+    var CATALOG_TTL = 6 * 60 * 60 * 1000;
+
+    function fetchCatalogs(cb) {
+        try {
+            var c = JSON.parse(localStorage.getItem(CATALOG_KEY) || 'null');
+            if (c && c.platforms && Date.now() - c.ts < CATALOG_TTL) { setTimeout(function () { cb(c.platforms); }, 0); return; }
+        } catch (e) {}
+        var base = (window.TANTV_BUILD && TANTV_BUILD.otaBase) || '';
+        xhrJson(base + 'data/catalogs.json?t=' + Date.now(), function (err, data) {
+            var out = [];
+            var list = (!err && data && data.platforms) || [];
+            for (var i = 0; i < list.length; i++) {
+                var items = [];
+                for (var j = 0; j < (list[i].items || []).length; j++) {
+                    var n = normalizeItem(list[i].items[j]);
+                    if (n && n.slug) items.push(n);
+                }
+                if (items.length) out.push({ id: list[i].id, name: list[i].name, items: items });
+            }
+            if (out.length) {
+                try { localStorage.setItem(CATALOG_KEY, JSON.stringify({ ts: Date.now(), platforms: out })); } catch (e2) {}
+            }
+            cb(out);
+        }, { skipCache: true, timeout: 10000 });
+    }
+
     function fetchByFilter(opts, cb) {
         var typePath = '/v1/api/danh-sach/' + (opts.typeSlug || 'phim-le');
+        // 'all' = every type: use the genre / country listing instead of a type listing
+        if (opts.typeSlug === 'all') {
+            if (opts.category) { typePath = '/v1/api/the-loai/' + opts.category; opts = shallowCopy(opts, { category: '' }); }
+            else if (opts.country) { typePath = '/v1/api/quoc-gia/' + opts.country; opts = shallowCopy(opts, { country: '' }); }
+            else typePath = '/v1/api/danh-sach/phim-le';
+        }
         var params = {
             page: opts.page || 1,
             limit: opts.limit || 24,
@@ -860,6 +939,8 @@ var TPApi = (function () {
         prefetchDetail: prefetchDetail,
         searchMovies: searchMovies,
         fetchList: fetchList,
-        fetchNguonCFallback: fetchNguonCFallback
+        fetchNguonCFallback: fetchNguonCFallback,
+        fetchExtraRows: fetchExtraRows,
+        fetchCatalogs: fetchCatalogs
     };
 })();

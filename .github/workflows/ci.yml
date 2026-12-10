@@ -62,6 +62,8 @@ jobs:
         run: node scripts/football.js dist/web/data/football.json
       - name: TV guide (open-epg)
         run: node scripts/tvguide.js dist/web/data
+      - name: Streaming platform rows (Netflix, Disney+... titles found on KKPhim)
+        run: node scripts/catalogs.js dist/web/data
       - uses: actions/upload-artifact@v4
         with:
           name: web

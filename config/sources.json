@@ -66,5 +66,32 @@
       "VinhLongTV4": "VinhLong4.vn",
       "VTV5TayNamBo": "VTV5TayNamB.vn"
     }
+  },
+  "catalogs": {
+    "addon": "https://7a82163c306e-stremio-netflix-catalog-addon.baby-beamup.club",
+    "perType": 30,
+    "maxPerPlatform": 24,
+    "platforms": [
+      {
+        "id": "nfx",
+        "name": "Netflix"
+      },
+      {
+        "id": "dnp",
+        "name": "Disney+"
+      },
+      {
+        "id": "hbm",
+        "name": "HBO Max"
+      },
+      {
+        "id": "atp",
+        "name": "Apple TV+"
+      },
+      {
+        "id": "amp",
+        "name": "Prime Video"
+      }
+    ]
   }
 }
