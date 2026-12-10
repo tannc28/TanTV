@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * TV guide for the app (run by CI every few hours, published on GitHub Pages):
+ * TV guide for the app (run by CI every few hours, published on Cloudflare (Worker "tantv")):
  *   data/epg.json  programme guide for the Vietnamese channels in our playlists, from open-epg.com
  * Configured in config/sources.json ("tv").
  *

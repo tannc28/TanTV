@@ -13,9 +13,9 @@
 | Web | Cloudflare Worker | hls.js | https://tantv.tannc28-bot-personal.workers.dev/ |
 
 - **CI** (`.github/workflows/ci.yml`): mỗi push chạy audit ES5, build cả 3 nền tảng. Push lên `main` thì
-  deploy web lên GitHub Pages và tạo GitHub Release (`v1.0.<run>`) kèm `.wgt` + `.apk`.
+  deploy web lên Cloudflare (Worker `tantv`, `wrangler.toml`) và tạo GitHub Release (`v1.0.<run>`) kèm `.wgt` + `.apk`.
 - **Tự cập nhật (OTA)**: `.wgt`/`.apk` mang sẵn một bản app (chạy được offline). `js/boot.js` đọc
-  `version.json` trên Pages; có bản mới thì từ lần mở sau tải HTML/CSS/JS mới từ Pages, không cần cài lại.
+  `version.json` trên Cloudflare; có bản mới thì tải HTML/CSS/JS mới từ đó, không cần cài lại.
   Bản tải về lỗi → tự quay về bản cài sẵn. Chỉ khi đổi phần native (config.xml, Java) mới cần cài lại gói.
 - **Nguồn tự đổi**: `config/sources.json` (API phim, CDN ảnh, playlist IPTV, link chặn, link dự phòng,
   thông báo). Sửa + push là mọi máy nhận ở lần mở tiếp theo. Kênh lỗi liên tục tự xuống cuối danh sách.
@@ -27,9 +27,9 @@
 - **Lịch phát sóng**: open-epg.com (CI → `data/epg.json`); thẻ kênh và player hiện "Đang phát / Tiếp theo".
   "Xem lại" dùng thuộc tính catch-up chuẩn m3u (`catchup`, `catchup-source`, `catchup-days`) của playlist.
 - **Truyền hình trên web**: nhiều nguồn IPTV chặn trình duyệt (không có CORS, hoặc chỉ có `http://` trong khi
-  web chạy `https://`). TV / Android không bị. Để web xem được, chạy proxy miễn phí `proxy/worker.js` trên
-  Cloudflare Workers (`cd proxy && npx wrangler login && npx wrangler deploy`) rồi đặt
-  `"web": { "streamProxy": "https://tantv-proxy.<tài-khoản>.workers.dev/" }` trong `config/sources.json`.
+  web chạy `https://`). TV / Android không bị. Worker `tantv` có sẵn `/proxy`: bản web trên Cloudflare tự thử
+  phát thẳng trước, không được thì đi qua proxy. (Có thể đặt proxy khác bằng `"web": { "streamProxy": ... }`
+  trong `config/sources.json`.)
 - **Web dùng chuột**: bấm = chọn + OK, bấm thanh tiến độ = tua, lăn chuột = mũi tên, chuột phải = BACK.
 - **Build trên máy**: `npm run build:web`, `npm run build:tizen`, `npm run build:android`
   (Android cần thêm `gradle -p android assembleRelease`, JDK 17).

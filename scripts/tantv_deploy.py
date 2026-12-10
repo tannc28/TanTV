@@ -13,7 +13,7 @@ What it does:
      what to type on the TV and waits until it is done
   3. downloads the newest TanTV-x.y.z.wgt from GitHub Releases
   4. installs it OVER the existing app (watch history and favourites are kept) and starts it
-Installed apps keep updating themselves from GitHub Pages; this is only needed for a new package.
+Installed apps keep updating themselves from Cloudflare (Worker "tantv"); this is only needed for a new package.
 """
 import contextlib
 import io

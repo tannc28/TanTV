@@ -1,7 +1,7 @@
 /* TanTV TV Guide (lịch phát sóng) + catch-up ("xem lại") — Pure ES5
  *
  * data/epg.json is produced by CI (scripts/tvguide.js) from open-epg.com and published on GitHub
- * Pages. "Xem lại" uses the standard m3u catch-up attributes of a channel (catchup,
+ * Cloudflare. "Xem lại" uses the standard m3u catch-up attributes of a channel (catchup,
  * catchup-source, catchup-days): only playlists whose streams keep an archive provide them.
  */
 var TPGuide = (function () {

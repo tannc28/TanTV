@@ -2,8 +2,8 @@
  *
  * Packaged apps (Tizen .wgt, Android TV .apk) carry a full copy of the app so they always start,
  * even offline. On every launch they look at <otaBase>/version.json (published by CI to GitHub
- * Pages). When a newer version exists it is remembered, and from the next launch (or when the app
- * comes back to the foreground while idle) the newer HTML/CSS/JS are loaded from GitHub Pages
+ * Cloudflare Worker "tantv"). When a newer version exists it is remembered, and from the next launch (or when the app
+ * comes back to the foreground while idle) the newer HTML/CSS/JS are loaded from Cloudflare
  * instead of the bundled copy — no reinstall needed.
  *
  * Safety: if a remote version fails to start (load error or no window.TanTV within 25s) it is
@@ -121,7 +121,7 @@
 
         get(base + 'index.html' + q, 10000, function (err, html) {
             if (err) {
-                // Offline or Pages unreachable: just run the bundled copy this time
+                // Offline or Cloudflare unreachable: just run the bundled copy this time
                 clearTimeout(watchdog);
                 gaveUp = true;
                 startBundled('remote-unreachable');

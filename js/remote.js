@@ -1,6 +1,6 @@
 /* TanTV Remote Config — movie/IPTV source list that can be changed without reinstalling — Pure ES5
  *
- * config/sources.json is published to GitHub Pages together with the web build. Every app
+ * config/sources.json is published to Cloudflare (Worker "tantv") together with the web build. Every app
  * (Tizen, Android TV, Web) reads the copy saved from the previous launch synchronously, so
  * startup never waits on the network, and fetches a fresh copy in the background for next time.
  * When a source dies: edit config/sources.json, push, and every install picks it up.

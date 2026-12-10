@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * TanTV unified build: one source tree -> Web (GitHub Pages), Samsung Tizen (.wgt), Android TV (assets).
+ * TanTV unified build: one source tree -> Web (Cloudflare (Worker "tantv")), Samsung Tizen (.wgt), Android TV (assets).
  *
  *   node scripts/build.js --platform web     [--version 1.0.42] [--sha abc123]
  *   node scripts/build.js --platform tizen   [--version ...]     -> dist/TanTV-<version>.wgt

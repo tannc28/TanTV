@@ -1,13 +1,16 @@
 # TanTV CI/CD
 #  - every push / PR: ES5 + Tizen 3.0 audit, then build Web, Samsung Tizen (.wgt) and Android TV (.apk)
-#  - push to main: publish the web build to GitHub Pages (this is also what installed TVs /
-#    Android boxes update themselves from, see js/boot.js) and create a GitHub Release with the
-#    .wgt and .apk. Pages is only updated when ALL builds pass, so a broken build never reaches TVs.
+#  - push to main: publish the web build to Cloudflare (Worker "tantv", see wrangler.toml; this is
+#    also what installed TVs / Android boxes update themselves from, see js/boot.js) and create a
+#    GitHub Release with the .wgt and .apk. Cloudflare is only updated when ALL builds pass, so a
+#    broken build never reaches TVs.
 #
 # Secrets (Settings > Secrets and variables > Actions):
 #   TIZEN_AUTHOR_KEY           JSON {keyPem, certPem}: the Tizen author key (same key = updates install over the old app)
 #   ANDROID_KEYSTORE_B64       base64 of the PKCS12 release keystore (alias "tantv")
 #   ANDROID_KEYSTORE_PASSWORD  its password
+#   CLOUDFLARE_API_TOKEN       token with "Edit Cloudflare Workers" permission
+#   CLOUDFLARE_ACCOUNT_ID      Cloudflare account id
 name: CI/CD
 
 on:
@@ -20,8 +23,6 @@ on:
 
 permissions:
   contents: write
-  pages: write
-  id-token: write
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -54,16 +55,13 @@ jobs:
       - name: Keep the deployed app version on scheduled data refreshes (no OTA update)
         if: github.event_name == 'schedule'
         run: |
-          v=$(curl -fsS "https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/version.json" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.parse(s).version))") || v=""
+          v=$(curl -fsS "https://tantv.tannc28-bot-personal.workers.dev/version.json" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.parse(s).version))") || v=""
           if [ -n "$v" ]; then echo "VERSION=$v" >> "$GITHUB_ENV"; fi
       - run: node scripts/build.js --platform web --version "$VERSION" --sha "$GITHUB_SHA"
       - name: Football data (fixtures + results)
         run: node scripts/football.js dist/web/data/football.json
       - name: TV guide (open-epg)
         run: node scripts/tvguide.js dist/web/data
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: dist/web
       - uses: actions/upload-artifact@v4
         with:
           name: web
@@ -134,22 +132,6 @@ jobs:
           path: dist/TanTV-${{ env.VERSION }}.apk
           if-no-files-found: error
 
-  deploy-pages:
-    # Packages must pass too (skipped on scheduled data refreshes)
-    if: >-
-      always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&
-      needs.web.result == 'success' &&
-      (needs.tizen.result == 'success' || (github.event_name == 'schedule' && needs.tizen.result == 'skipped')) &&
-      (needs.android.result == 'success' || (github.event_name == 'schedule' && needs.android.result == 'skipped'))
-    needs: [web, tizen, android]
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
-    steps:
-      - id: deploy
-        uses: actions/deploy-pages@v4
-
   # Main host: one Cloudflare Worker serving the web build, OTA files, data and /proxy (wrangler.toml)
   deploy-cloudflare:
     if: >-
@@ -178,7 +160,7 @@ jobs:
 
   release:
     if: github.event_name != 'pull_request' && github.event_name != 'schedule' && github.ref == 'refs/heads/main'
-    needs: [deploy-pages]
+    needs: [deploy-cloudflare]
     runs-on: ubuntu-latest
     steps:
       # only the app packages (not the GitHub Pages artifact)
@@ -202,6 +184,6 @@ jobs:
 
           - **Samsung Tizen**: \`TanTV-$VERSION.wgt\` (cài bằng scripts/tv_ctl.py install)
           - **Android TV**: \`TanTV-$VERSION.apk\`
-          - **Web**: https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/
+          - **Web**: https://tantv.tannc28-bot-personal.workers.dev/
 
           TV và Android đã cài sẽ tự lên bản này khi mở lại app."

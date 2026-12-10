@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Builds data/football.json for the "Bóng đá" page (run by CI, published on GitHub Pages):
+ * Builds data/football.json for the "Bóng đá" page (run by CI, published on Cloudflare (Worker "tantv")):
  *   - fixtures & results from ESPN's public scoreboard API (no key) for the main leagues
  * Running server-side avoids CORS/geo issues on TVs and browsers. Leagues are listed in
  * config/sources.json ("football") so they can be changed without code changes.
