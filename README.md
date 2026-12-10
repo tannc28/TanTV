@@ -8,7 +8,7 @@
 
 | Nền tảng | Gói | Trình phát | Cách cài |
 |---|---|---|---|
-| Samsung Tizen 3.0+ | `TanTV-<ver>.wgt` | AVPlay (phần cứng) | `python3 scripts/tv_ctl.py install <TV_IP> dist/TanTV-signed.wgt` |
+| Samsung Tizen 3.0+ | `TanTV-<ver>.wgt` | AVPlay (phần cứng) | bấm đúp **`TanTV Deploy.command`** (hoặc `python3 scripts/tantv_deploy.py`) |
 | Android TV | `TanTV-<ver>.apk` | WebView + hls.js | cài APK (sideload) |
 | Web | GitHub Pages | hls.js | https://tannc28.github.io/TanTV/ |
 
@@ -19,6 +19,9 @@
   Bản tải về lỗi → tự quay về bản cài sẵn. Chỉ khi đổi phần native (config.xml, Java) mới cần cài lại gói.
 - **Nguồn tự đổi**: `config/sources.json` (API phim, CDN ảnh, playlist IPTV, link chặn, link dự phòng,
   thông báo). Sửa + push là mọi máy nhận ở lần mở tiếp theo. Kênh lỗi liên tục tự xuống cuối danh sách.
+- **TanTV Deploy** (`TanTV Deploy.command`, Mac): tự tìm TV trên mạng đang dùng, kiểm tra Developer Mode /
+  Host PC IP (sai thì chỉ đúng số cần nhập trên TV và chờ), tải `.wgt` mới nhất từ GitHub Releases, cài đè
+  (giữ lịch sử) rồi mở app. `--check` chỉ kiểm tra, `--file X.wgt` cài file có sẵn, `--tv <IP>` chỉ định TV.
 - **Bóng đá**: lịch thi đấu / kết quả (ESPN, CI cập nhật 3 giờ/lần → `data/football.json`), kênh thể thao
   Việt Nam + kênh thể thao quốc tế miễn phí từ iptv-org (TV/Android tự dò và bỏ kênh chết).
 - **Lịch phát sóng**: open-epg.com (CI → `data/epg.json`); thẻ kênh và player hiện "Đang phát / Tiếp theo".

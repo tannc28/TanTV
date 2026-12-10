@@ -150,10 +150,15 @@ jobs:
     needs: [deploy-pages]
     runs-on: ubuntu-latest
     steps:
+      # only the app packages (not the GitHub Pages artifact)
       - uses: actions/download-artifact@v4
         with:
+          name: tizen
           path: out
-          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: android
+          path: out
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
