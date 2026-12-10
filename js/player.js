@@ -7,7 +7,7 @@ var TPPlayer = (function () {
     // almost immediately and stall again and again — spinner flickering on/off.
     // VOD can afford a deeper buffer; live keeps it shorter to stay near the live edge.
     var VOD_BUFFER_FOR_PLAY_SEC = 6;
-    var VOD_BUFFER_FOR_RESUME_SEC = 12;
+    var VOD_BUFFER_FOR_RESUME_SEC = 8;
     var LIVE_BUFFER_FOR_PLAY_SEC = 5;
     var LIVE_BUFFER_FOR_RESUME_SEC = 8;
     // Hide brief mid-playback rebuffer blips: only show the spinner if a stall lasts this long
@@ -53,6 +53,13 @@ var TPPlayer = (function () {
     // seekTo() issued before play(), so the position is checked again once playback runs.
     var resumeTargetMs = 0;
     var resumeChecked = false;
+    // AVPlay (Tizen 3) silently ignores seekTo() while it is still buffering after a previous
+    // seek, so seeks wait for buffering to finish and are verified afterwards.
+    var avBuffering = false;
+    var seekDeferred = false;
+    var seekVerifyTimer = null;
+    var seekRetries = 0;
+    var lastSeekTarget = -1;
 
     // Scrub mode (UP on the HUD): move a marker along the timeline, OK to jump there
     var scrubbing = false;
@@ -644,6 +651,7 @@ var TPPlayer = (function () {
                 webapis.avplay.setListener({
                     onbufferingstart: function () {
                         if (myToken !== playToken || !active) return;
+                        avBuffering = true;
                         var msg = mode === 'live' ? 'Đang kết nối tín hiệu kênh...' : 'Đang đệm dữ liệu...';
                         if (!playing) {
                             // Initial load: spinner is already up, just update the text
@@ -667,8 +675,13 @@ var TPPlayer = (function () {
                     },
                     onbufferingcomplete: function () {
                         if (myToken !== playToken || !active) return;
+                        avBuffering = false;
                         clearRebufferTimer();
                         setSpinner(false);
+                        if (seekDeferred) {
+                            seekDeferred = false;
+                            commitSeek();
+                        }
                     },
                     oncurrentplaytime: function (ms) {
                         if (myToken !== playToken || !active) return;
@@ -677,6 +690,7 @@ var TPPlayer = (function () {
                         if (resumeTargetMs && !resumeChecked && playing && currentMs > 0) {
                             resumeChecked = true;
                             if (Math.abs(currentMs - resumeTargetMs) > 10000) {
+                                seekRetries = 0;
                                 seekTo(resumeTargetMs, true);
                                 return;
                             }
@@ -705,9 +719,9 @@ var TPPlayer = (function () {
                     applyDisplayMode();
                     if (mode === 'vod') {
                         try { durationMs = webapis.avplay.getDuration() || 0; } catch (e) {}
-                        if (resumeMs && resumeMs > 5000 && (durationMs === 0 || resumeMs < durationMs - 15000)) {
-                            try { webapis.avplay.seekTo(resumeMs); } catch (e2) {}
-                        }
+                        // Resume position is applied once playback runs (see oncurrentplaytime):
+                        // a seekTo() before play() lands at random places on Tizen 3.
+                        if (durationMs > 0 && resumeTargetMs >= durationMs - 15000) resumeTargetMs = 0;
                     }
                     try {
                         webapis.avplay.play();
@@ -1098,6 +1112,12 @@ var TPPlayer = (function () {
     function resetSeekState() {
         clearTimeout(seekCommitTimer);
         clearTimeout(seekGuardTimer);
+        clearTimeout(seekVerifyTimer);
+        seekVerifyTimer = null;
+        seekDeferred = false;
+        avBuffering = false;
+        seekRetries = 0;
+        lastSeekTarget = -1;
         seekCommitTimer = null;
         seekGuardTimer = null;
         seekPendingMs = -1;
@@ -1131,7 +1151,23 @@ var TPPlayer = (function () {
         seekCommitTimer = null;
         if (seekPendingMs < 0 || !active || mode !== 'vod') return;
         if (seekInFlight) return; // finishSeek() sends the newest target when the current seek ends
+        if (useAV && avBuffering) {
+            if (!seekDeferred) {
+                seekDeferred = true; // sent from onbufferingcomplete
+                var deferToken = playToken;
+                setTimeout(function () {
+                    // Safety net if AVPlay never reports the end of buffering
+                    if (deferToken !== playToken || !seekDeferred) return;
+                    seekDeferred = false;
+                    avBuffering = false;
+                    commitSeek();
+                }, 6000);
+            }
+            return;
+        }
         var target = seekPendingMs;
+        if (target !== lastSeekTarget) seekRetries = 0;
+        lastSeekTarget = target;
         var myToken = playToken;
         seekPendingMs = -1;
         seekInFlight = true;
@@ -1144,7 +1180,23 @@ var TPPlayer = (function () {
             seekGuardTimer = null;
             seekInFlight = false;
             // The user picked another position while this seek was running
-            if (seekPendingMs >= 0 && !seekCommitTimer) commitSeek();
+            if (seekPendingMs >= 0 && !seekCommitTimer) { commitSeek(); return; }
+            // Verify where AVPlay really landed; retry if it ignored the seek
+            if (useAV) {
+                clearTimeout(seekVerifyTimer);
+                seekVerifyTimer = setTimeout(function () {
+                    if (myToken !== playToken || !active || isSeeking()) return;
+                    var pos = currentMs;
+                    try { pos = webapis.avplay.getCurrentTime() || pos; } catch (eT) {}
+                    if (Math.abs(pos - target) > 10000 && seekRetries < 2) {
+                        seekRetries++;
+                        seekPendingMs = target;
+                        currentMs = target;
+                        updateProgressUI();
+                        commitSeek();
+                    }
+                }, 2500);
+            }
         }
         clearTimeout(seekGuardTimer);
         seekGuardTimer = setTimeout(finishSeek, SEEK_GUARD_MS);
