@@ -218,8 +218,20 @@ var TPPlayer = (function () {
         return '<span class="hud-hint-item">' + keysHtml + '<span class="hud-hint-text">' + esc(label) + '</span></span>';
     }
 
+    // Web only: optional stream proxy (proxy/worker.js) for live channels that browsers block
+    function webStreamProxy() {
+        var B = window.TANTV_BUILD || {};
+        if (B.platform !== 'web' && B.platform !== 'dev') return '';
+        return (window.TPRemote && TPRemote.get('web.streamProxy', '')) || '';
+    }
+
+    function proxied(proxy, u) {
+        return proxy + (proxy.indexOf('?') >= 0 ? '&' : '?') + 'url=' + encodeURIComponent(u);
+    }
+
     function translateError(raw) {
         var s = String(raw || '');
+        if (s === 'WEB_BLOCKED' || s === 'MIXED_CONTENT') return 'nguồn này chặn trình duyệt web (xem được trên TV / Android TV)';
         var up = s.toUpperCase();
         if (up.indexOf('TIMEOUT') !== -1) return 'Quá thời gian chờ kết nối luồng (15s)';
         if (up.indexOf('CONNECTION_FAILED') !== -1 || up.indexOf('NETWORK') !== -1) return 'Không kết nối được máy chủ phát';
@@ -747,6 +759,14 @@ var TPPlayer = (function () {
             html5El = document.getElementById('html5-player');
             setPlayingSurfaceClasses(true, true);
             var usingHlsJs = wantsHlsJs(url, html5El);
+            // Web: live streams go through the optional proxy (CORS / http-on-https); without it,
+            // plain http:// streams cannot load on an https page at all.
+            var proxy = webStreamProxy();
+            var viaProxy = !!(proxy && usingHlsJs && (mode === 'live' || /^http:/i.test(url)));
+            if (!viaProxy && /^http:/i.test(url) && location.protocol === 'https:') {
+                failOnce('MIXED_CONTENT');
+                return;
+            }
             html5El.onloadedmetadata = function () {
                 if (failed || myToken !== playToken || !active || playing) return;
                 clearPrepareWatchdog();
@@ -802,6 +822,10 @@ var TPPlayer = (function () {
                         return;
                     }
                     hlsInstance = new Hls({
+                        // Route every playlist / segment request through the web stream proxy
+                        xhrSetup: viaProxy ? function (xhr, u) {
+                            if (u.indexOf(proxy) !== 0) xhr.open('GET', proxied(proxy, u), true);
+                        } : undefined,
                         startPosition: (mode === 'vod' && resumeMs > 5000) ? resumeMs / 1000 : -1,
                         maxBufferLength: mode === 'live' ? 20 : 45,
                         backBufferLength: 30,
@@ -815,7 +839,10 @@ var TPPlayer = (function () {
                             try { hlsInstance.recoverMediaError(); } catch (eR) {}
                             return;
                         }
-                        failOnce('HLS_' + (data.details || data.type || 'FATAL'));
+                        // A browser-only block (CORS) shows up as a manifest network error on the web
+                        var webBlocked = !viaProxy && data.type === Hls.ErrorTypes.NETWORK_ERROR &&
+                            /manifestLoadError|levelLoadError/.test(data.details || '') && !(data.response && data.response.code);
+                        failOnce(webBlocked ? 'WEB_BLOCKED' : ('HLS_' + (data.details || data.type || 'FATAL')));
                     });
                     hlsInstance.loadSource(url);
                     hlsInstance.attachMedia(html5El);
@@ -1009,11 +1036,14 @@ var TPPlayer = (function () {
         function tryLiveUrl(uIdx) {
             if (myToken !== playToken || !active) return;
             if (uIdx >= urls.length) {
-                if (window.TPIptv && TPIptv.reportChannelResult) TPIptv.reportChannelResult(ch, false);
+                var webOnlyBlock = lastErr === 'WEB_BLOCKED' || lastErr === 'MIXED_CONTENT';
+                if (!webOnlyBlock && window.TPIptv && TPIptv.reportChannelResult) TPIptv.reportChannelResult(ch, false);
                 setSpinner(false);
                 showHud(false);
                 if (window.TPToast) {
-                    TPToast('Kênh ' + ch.name + ' tạm gián đoạn (' + translateError(lastErr) + ') — bấm CH+ để đổi kênh');
+                    TPToast(webOnlyBlock ?
+                        ('Kênh ' + ch.name + ' không xem được trên web: ' + translateError(lastErr) + ' — bấm CH+ để đổi kênh') :
+                        ('Kênh ' + ch.name + ' tạm gián đoạn (' + translateError(lastErr) + ') — bấm CH+ để đổi kênh'));
                 }
                 return;
             }

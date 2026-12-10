@@ -26,6 +26,10 @@
   Việt Nam + kênh thể thao quốc tế miễn phí từ iptv-org (TV/Android tự dò và bỏ kênh chết).
 - **Lịch phát sóng**: open-epg.com (CI → `data/epg.json`); thẻ kênh và player hiện "Đang phát / Tiếp theo".
   "Xem lại" dùng thuộc tính catch-up chuẩn m3u (`catchup`, `catchup-source`, `catchup-days`) của playlist.
+- **Truyền hình trên web**: nhiều nguồn IPTV chặn trình duyệt (không có CORS, hoặc chỉ có `http://` trong khi
+  web chạy `https://`). TV / Android không bị. Để web xem được, chạy proxy miễn phí `proxy/worker.js` trên
+  Cloudflare Workers (`cd proxy && npx wrangler login && npx wrangler deploy`) rồi đặt
+  `"web": { "streamProxy": "https://tantv-proxy.<tài-khoản>.workers.dev/" }` trong `config/sources.json`.
 - **Web dùng chuột**: bấm = chọn + OK, bấm thanh tiến độ = tua, lăn chuột = mũi tên, chuột phải = BACK.
 - **Build trên máy**: `npm run build:web`, `npm run build:tizen`, `npm run build:android`
   (Android cần thêm `gradle -p android assembleRelease`, JDK 17).
