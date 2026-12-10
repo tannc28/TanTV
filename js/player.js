@@ -3,8 +3,15 @@ var TPPlayer = (function () {
     'use strict';
 
     var PREPARE_TIMEOUT_MS = 15000;
-    var BUFFER_FOR_PLAY_SEC = 1;
-    var BUFFER_FOR_RESUME_SEC = 2;
+    // AVPlay buffer sizes (seconds). Too small (1-2s) makes the player drain its buffer
+    // almost immediately and stall again and again — spinner flickering on/off.
+    // VOD can afford a deeper buffer; live keeps it shorter to stay near the live edge.
+    var VOD_BUFFER_FOR_PLAY_SEC = 6;
+    var VOD_BUFFER_FOR_RESUME_SEC = 12;
+    var LIVE_BUFFER_FOR_PLAY_SEC = 5;
+    var LIVE_BUFFER_FOR_RESUME_SEC = 8;
+    // Hide brief mid-playback rebuffer blips: only show the spinner if a stall lasts this long
+    var REBUFFER_SPINNER_DELAY_MS = 900;
 
     var active = false;
     var mode = 'vod'; // 'vod' | 'live'
@@ -30,6 +37,7 @@ var TPPlayer = (function () {
     var currentStreamUrl = '';
     var prepareWatchdog = null;
     var liveReconnectTimer = null;
+    var rebufferTimer = null;
 
     var aspectFull = true;
     var hudVisible = true;
@@ -195,6 +203,13 @@ var TPPlayer = (function () {
         if (prepareWatchdog) {
             clearTimeout(prepareWatchdog);
             prepareWatchdog = null;
+        }
+    }
+
+    function clearRebufferTimer() {
+        if (rebufferTimer) {
+            clearTimeout(rebufferTimer);
+            rebufferTimer = null;
         }
     }
 
@@ -419,6 +434,7 @@ var TPPlayer = (function () {
 
     function stopCurrentEngine() {
         clearPrepareWatchdog();
+        clearRebufferTimer();
         clearLiveReconnect();
         if (useAV) {
             var st = '';
@@ -489,23 +505,41 @@ var TPPlayer = (function () {
                 webapis.avplay.open(url);
                 applyDisplayMode();
                 try {
-                    webapis.avplay.setBufferingParam('PLAYER_BUFFER_FOR_PLAY', 'PLAYER_BUFFER_SIZE_IN_SECOND', BUFFER_FOR_PLAY_SEC);
+                    webapis.avplay.setBufferingParam('PLAYER_BUFFER_FOR_PLAY', 'PLAYER_BUFFER_SIZE_IN_SECOND',
+                        mode === 'live' ? LIVE_BUFFER_FOR_PLAY_SEC : VOD_BUFFER_FOR_PLAY_SEC);
                 } catch (e0) {}
                 try {
-                    webapis.avplay.setBufferingParam('PLAYER_BUFFER_FOR_RESUME', 'PLAYER_BUFFER_SIZE_IN_SECOND', BUFFER_FOR_RESUME_SEC);
+                    webapis.avplay.setBufferingParam('PLAYER_BUFFER_FOR_RESUME', 'PLAYER_BUFFER_SIZE_IN_SECOND',
+                        mode === 'live' ? LIVE_BUFFER_FOR_RESUME_SEC : VOD_BUFFER_FOR_RESUME_SEC);
                 } catch (e1) {}
 
                 webapis.avplay.setListener({
                     onbufferingstart: function () {
                         if (myToken !== playToken || !active) return;
-                        setSpinner(true, mode === 'live' ? 'Đang kết nối tín hiệu kênh...' : 'Đang đệm dữ liệu...');
+                        var msg = mode === 'live' ? 'Đang kết nối tín hiệu kênh...' : 'Đang đệm dữ liệu...';
+                        if (!playing) {
+                            // Initial load: spinner is already up, just update the text
+                            setSpinner(true, msg);
+                            return;
+                        }
+                        // Mid-playback stall: wait a moment before showing the spinner so
+                        // sub-second rebuffers don't make it flash on and off
+                        clearRebufferTimer();
+                        rebufferTimer = setTimeout(function () {
+                            rebufferTimer = null;
+                            if (myToken !== playToken || !active) return;
+                            setSpinner(true, msg);
+                        }, REBUFFER_SPINNER_DELAY_MS);
                     },
                     onbufferingprogress: function (pct) {
                         if (myToken !== playToken || !active) return;
+                        // While a mid-playback stall is still within the grace period, stay quiet
+                        if (playing && rebufferTimer) return;
                         setSpinner(true, (mode === 'live' ? 'Đang tải kênh ' : 'Đang tải phim ') + pct + '%...');
                     },
                     onbufferingcomplete: function () {
                         if (myToken !== playToken || !active) return;
+                        clearRebufferTimer();
                         setSpinner(false);
                     },
                     oncurrentplaytime: function (ms) {

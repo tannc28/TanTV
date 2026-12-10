@@ -4,5 +4,7 @@
 *.pem
 *.cer
 *.key
+dist/
 node_modules/
+package-lock.json
 scratch/

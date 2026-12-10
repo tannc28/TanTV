@@ -1,0 +1,17 @@
+{
+  "name": "tantv",
+  "version": "1.0.0",
+  "description": "Netflix-style pure Vietnamese Movies & Live TV web app for Samsung Smart TV (Tizen 3.0+)",
+  "private": true,
+  "scripts": {
+    "audit": "node scripts/audit.js",
+    "check": "node scripts/audit.js",
+    "preview": "node scripts/preview.js",
+    "build": "node scripts/build_wgt.js"
+  },
+  "dependencies": {
+    "jszip": "^3.10.2",
+    "node-forge": "^1.4.4",
+    "tizen": "https://github.com/reisxd/tizen.js/tarball/main"
+  }
+}
