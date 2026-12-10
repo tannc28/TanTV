@@ -2,9 +2,8 @@
 /**
  * Builds data/football.json for the "Bóng đá" page (run by CI, published on GitHub Pages):
  *   - fixtures & results from ESPN's public scoreboard API (no key) for the main leagues
- *   - highlight videos from the leagues' OFFICIAL YouTube channels (public RSS feeds)
- * Running server-side avoids CORS/geo issues on TVs and browsers. Leagues and channels are
- * listed in config/sources.json ("football") so they can be changed without code changes.
+ * Running server-side avoids CORS/geo issues on TVs and browsers. Leagues are listed in
+ * config/sources.json ("football") so they can be changed without code changes.
  *
  *   node scripts/football.js [outFile]   (default dist/web/data/football.json)
  */
@@ -17,8 +16,6 @@ const OUT = process.argv[2] || path.join(ROOT, 'dist/web/data/football.json');
 const cfg = (JSON.parse(fs.readFileSync(path.join(ROOT, 'config/sources.json'), 'utf8')).football) || {};
 
 const LEAGUES = cfg.leagues || [];
-const CHANNELS = cfg.highlightChannels || [];
-const HIGHLIGHT_RE = new RegExp(cfg.highlightTitlePattern || 'highlight|tóm tắt|resumen|sintesi', 'i');
 
 function ymd(d) {
     return d.toISOString().slice(0, 10).replace(/-/g, '');
@@ -81,39 +78,11 @@ async function fixtures() {
     return out;
 }
 
-function decodeXml(s) {
-    return String(s || '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
-}
-
-async function highlights() {
-    const out = [];
-    for (const ch of CHANNELS) {
-        try {
-            const xml = await getText('https://www.youtube.com/feeds/videos.xml?channel_id=' + encodeURIComponent(ch.id));
-            const entries = xml.split('<entry>').slice(1);
-            let n = 0;
-            for (const e of entries) {
-                const id = (/<yt:videoId>([^<]+)<\/yt:videoId>/.exec(e) || [])[1];
-                const title = decodeXml((/<title>([^<]*)<\/title>/.exec(e) || [])[1]);
-                const published = (/<published>([^<]+)<\/published>/.exec(e) || [])[1] || '';
-                if (!id || !HIGHLIGHT_RE.test(title)) continue;
-                out.push({ id, title, channel: ch.name, published, thumb: 'https://i.ytimg.com/vi/' + id + '/hqdefault.jpg' });
-                n++;
-            }
-            console.log('highlights', ch.name, n);
-        } catch (e) {
-            console.warn('highlights', ch.name, 'failed:', e.message);
-        }
-    }
-    out.sort((a, b) => b.published.localeCompare(a.published));
-    return out.slice(0, 40);
-}
-
 (async () => {
-    const data = { updated: new Date().toISOString(), matches: await fixtures(), highlights: await highlights() };
+    const data = { updated: new Date().toISOString(), matches: await fixtures() };
     fs.mkdirSync(path.dirname(OUT), { recursive: true });
     fs.writeFileSync(OUT, JSON.stringify(data));
-    console.log('football.json ->', OUT, data.matches.length, 'matches,', data.highlights.length, 'highlights');
+    console.log('football.json ->', OUT, data.matches.length, 'matches');
 })().catch((e) => {
     console.error(e);
     process.exit(0); // never fail the build because of sports data

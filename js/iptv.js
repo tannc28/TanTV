@@ -51,7 +51,7 @@ var TPIptv = (function () {
         { tvgId: 'VTV5.vn@HD', name: 'VTV5 HD', rawGroup: 'General', url: 'https://dethich.pw/vtv5/index.m3u8' },
         { tvgId: 'VTV5TayNamBo.vn@HD', name: 'VTV5 Tay Nam Bo HD', rawGroup: 'General', url: 'https://dethich.pw/vtv5tnb/index.m3u8' },
         { tvgId: 'VTV5TayNguyen.vn@HD', name: 'VTV5 Tay Nguyen HD', rawGroup: 'General', url: 'http://dethich.pw/vtv5tn/index.m3u8' },
-        { tvgId: 'VTV6.vn@HD', name: 'VTV6', rawGroup: 'Sports', url: 'https://dethich.pw/vtv6/index.m3u8' },
+        { tvgId: 'VTV6.vn@HD', name: 'VTV6', rawGroup: 'Sports', url: 'http://125hvt.ddns.net:21585/vtv6/playlist.m3u8' },
         { tvgId: 'VTV7.vn@HD', name: 'VTV7 HD', rawGroup: 'General', url: 'https://dethich.pw/vtv7/index.m3u8' },
         { tvgId: 'VTV8.vn@HD', name: 'VTV8 HD', rawGroup: 'General', url: 'https://dethich.pw/vtv8/index.m3u8' },
         { tvgId: 'VTV9.vn@HD', name: 'VTV9 HD', rawGroup: 'General', url: 'https://dethich.pw/vtv9/index.m3u8' },
@@ -708,7 +708,11 @@ var TPIptv = (function () {
             subOrder: rank.subOrder,
             priority: 10000 - (rank.tier * 100) - Math.min(99, Math.floor(rank.subOrder / 100)),
             url: item.url,
-            altUrls: []
+            altUrls: [],
+            // Standard m3u catch-up ("xem lại") attributes, when the playlist provides them
+            catchup: item.catchup || '',
+            catchupSource: item.catchupSource || '',
+            catchupDays: item.catchupDays || 0
         };
     }
 
@@ -772,6 +776,13 @@ var TPIptv = (function () {
         var lines = String(text || '').split(/\r?\n/);
         var rawItems = [];
         var pending = null;
+        // Playlist-wide catch-up defaults on the #EXTM3U header line
+        var header = lines.length && lines[0].indexOf('#EXTM3U') === 0 ? lines[0] : '';
+        var globalCatchup = {
+            catchup: header ? extractAttr(header, 'catchup') : '',
+            source: header ? extractAttr(header, 'catchup-source') : '',
+            days: header ? extractAttr(header, 'catchup-days') : ''
+        };
 
         for (var i = 0; i < lines.length; i++) {
             var line = lines[i].trim();
@@ -786,7 +797,10 @@ var TPIptv = (function () {
                     rawTitle: rawTitle,
                     note: note,
                     logo: extractAttr(line, 'tvg-logo'),
-                    rawGroup: extractAttr(line, 'group-title')
+                    rawGroup: extractAttr(line, 'group-title'),
+                    catchup: extractAttr(line, 'catchup') || extractAttr(line, 'catchup-type') || globalCatchup.catchup,
+                    catchupSource: extractAttr(line, 'catchup-source') || globalCatchup.source,
+                    catchupDays: parseInt(extractAttr(line, 'catchup-days') || globalCatchup.days || '0', 10) || 0
                 };
             } else if (line.charAt(0) !== '#' && pending) {
                 pending.url = line;

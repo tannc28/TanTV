@@ -1,11 +1,8 @@
 #!/usr/bin/env node
 /**
- * TV guide + "xem lại" data for the app (run by CI every few hours, published on GitHub Pages):
- *   data/epg.json      programme guide for Vietnamese channels from open-epg.com (XMLTV)
- *   data/replays.json  news bulletins uploaded by the stations' OFFICIAL YouTube channels
- *                      (VTV24, HTV Tin Tức, Hà Nội…). YouTube RSS only lists the latest 15
- *                      videos, so the previously published list is merged in and kept ~14 days.
- * Sources are configured in config/sources.json ("tv").
+ * TV guide for the app (run by CI every few hours, published on GitHub Pages):
+ *   data/epg.json  programme guide for the Vietnamese channels in our playlists, from open-epg.com
+ * Configured in config/sources.json ("tv").
  *
  *   node scripts/tvguide.js [outDir]   (default dist/web/data)
  */
@@ -17,8 +14,6 @@ const zlib = require('zlib');
 const ROOT = path.resolve(__dirname, '..');
 const OUT_DIR = process.argv[2] || path.join(ROOT, 'dist/web/data');
 const tv = (JSON.parse(fs.readFileSync(path.join(ROOT, 'config/sources.json'), 'utf8')).tv) || {};
-const PAGES = process.env.PAGES_BASE || 'https://tannc28.github.io/TanTV/';
-const KEEP_REPLAYS_DAYS = 14;
 
 // Must stay identical to normKey() in js/guide.js
 function normKey(s) {
@@ -109,50 +104,11 @@ async function buildEpg() {
     return { updated: new Date().toISOString(), alias, ch };
 }
 
-async function buildReplays() {
-    let prev = [];
-    try {
-        prev = JSON.parse((await fetchBuf(PAGES + 'data/replays.json?t=' + Date.now())).toString('utf8')).items || [];
-    } catch (e) {
-        console.warn('no previous replays.json:', e.message);
-    }
-    const byId = {};
-    for (const r of prev) byId[r.id] = r;
-    for (const c of tv.replayChannels || []) {
-        try {
-            const xml = (await fetchBuf('https://www.youtube.com/feeds/videos.xml?channel_id=' + encodeURIComponent(c.id))).toString('utf8');
-            const re = new RegExp(c.titlePattern || 'thời sự', 'i');
-            let n = 0;
-            for (const e of xml.split('<entry>').slice(1)) {
-                const id = (/<yt:videoId>([^<]+)<\/yt:videoId>/.exec(e) || [])[1];
-                const title = decodeXml((/<title>([^<]*)<\/title>/.exec(e) || [])[1]);
-                const published = (/<published>([^<]+)<\/published>/.exec(e) || [])[1] || '';
-                if (!id || !re.test(title)) continue;
-                byId[id] = { id, title, channel: c.name, station: c.station, published, thumb: 'https://i.ytimg.com/vi/' + id + '/hqdefault.jpg' };
-                n++;
-            }
-            console.log('replays', c.name, n, 'new/updated');
-        } catch (e) {
-            console.warn('replays', c.name, 'failed:', e.message);
-        }
-    }
-    const cutoff = new Date(Date.now() - KEEP_REPLAYS_DAYS * 86400000).toISOString();
-    const items = Object.keys(byId).map((k) => byId[k]).filter((r) => r.published >= cutoff)
-        .sort((a, b) => b.published.localeCompare(a.published));
-    console.log('replays total:', items.length);
-    return { updated: new Date().toISOString(), items };
-}
-
 (async () => {
     fs.mkdirSync(OUT_DIR, { recursive: true });
     try {
         fs.writeFileSync(path.join(OUT_DIR, 'epg.json'), JSON.stringify(await buildEpg()));
     } catch (e) {
         console.warn('EPG failed:', e.message);
-    }
-    try {
-        fs.writeFileSync(path.join(OUT_DIR, 'replays.json'), JSON.stringify(await buildReplays()));
-    } catch (e) {
-        console.warn('Replays failed:', e.message);
     }
 })();

@@ -49,6 +49,10 @@ var TPPlayer = (function () {
     var seekCommitTimer = null;
     var seekInFlight = false;   // engine is seeking; ignore stale play-time callbacks meanwhile
     var seekGuardTimer = null;
+    // Resume position for the stream being opened: AVPlay on Tizen 3 sometimes lands far from a
+    // seekTo() issued before play(), so the position is checked again once playback runs.
+    var resumeTargetMs = 0;
+    var resumeChecked = false;
 
     // Scrub mode (UP on the HUD): move a marker along the timeline, OK to jump there
     var scrubbing = false;
@@ -467,7 +471,7 @@ var TPPlayer = (function () {
     }
 
     function persistProgress() {
-        if (mode !== 'vod' || !currentMovie || !servers[serverIdx]) return;
+        if (mode !== 'vod' || !currentMovie || currentMovie.noHistory || !servers[serverIdx]) return;
         var ep = servers[serverIdx].episodes[epIdx];
         if (!ep) return;
         TPStorage.saveProgress(currentMovie, ep.slug, ep.name, servers[serverIdx].name, currentMs, durationMs);
@@ -598,6 +602,8 @@ var TPPlayer = (function () {
         lastError = null;
         currentStreamUrl = url || '';
         attemptStartTs = Date.now();
+        resumeTargetMs = (mode === 'vod' && resumeMs > 5000) ? resumeMs : 0;
+        resumeChecked = false;
         updateProgressUI();
 
         if (!url) {
@@ -668,6 +674,13 @@ var TPPlayer = (function () {
                         if (myToken !== playToken || !active) return;
                         if (isSeeking()) return; // stale position from before the seek
                         currentMs = ms || 0;
+                        if (resumeTargetMs && !resumeChecked && playing && currentMs > 0) {
+                            resumeChecked = true;
+                            if (Math.abs(currentMs - resumeTargetMs) > 10000) {
+                                seekTo(resumeTargetMs, true);
+                                return;
+                            }
+                        }
                         if (mode === 'vod') {
                             if (durationMs <= 0) {
                                 try { durationMs = webapis.avplay.getDuration() || 0; } catch (e) {}
@@ -847,7 +860,7 @@ var TPPlayer = (function () {
         buildHudControls();
         showHud(false);
 
-        TPStorage.recordTaste(currentMovie, 2.0, srv.name);
+        if (!currentMovie.noHistory) TPStorage.recordTaste(currentMovie, 2.0, srv.name);
         playToken++;
         var myToken = playToken;
 
@@ -885,7 +898,7 @@ var TPPlayer = (function () {
             }
 
             // All cached server links failed: refresh fresh detail once in case stream URLs rotated
-            if (!triedFreshRefresh && currentMovie && currentMovie.slug && TPApi.fetchFreshDetail) {
+            if (!triedFreshRefresh && currentMovie && currentMovie.slug && !currentMovie.noHistory && TPApi.fetchFreshDetail) {
                 triedFreshRefresh = true;
                 setSpinner(true, 'Đang làm mới liên kết phát từ máy chủ...');
                 TPApi.fetchFreshDetail(currentMovie.slug, function (err, fresh) {
@@ -1384,7 +1397,8 @@ var TPPlayer = (function () {
         renderDrawer();
     }
 
-    // Programme guide of the current channel; aired news with an official upload can be replayed
+    // Programme guide of the current channel; aired programmes can be replayed when the channel's
+    // stream offers catch-up (m3u catchup attributes)
     function openGuide() {
         var ch = liveChannels[liveIdx];
         if (!ch || !window.TPGuide) return;
@@ -1426,9 +1440,9 @@ var TPPlayer = (function () {
             var d = new Date(p.start);
             var day = d.getDate() + '/' + (d.getMonth() + 1);
             var right = p.onAir ? '<span class="drawer-playing-pill"><span class="drawer-live-dot"></span>ĐANG PHÁT</span>' :
-                p.replay ? '<span class="guide-replay-pill">XEM LẠI</span>' :
+                p.catchupUrl ? '<span class="guide-replay-pill">XEM LẠI</span>' :
                 p.past ? '<span class="guide-past">Đã phát</span>' : '';
-            html += '<div class="drawer-ch-item guide-item' + (p.past ? ' past' : '') + (p.onAir ? ' current' : '') + (i === guideFocus ? ' focused' : '') + '">' +
+            html += '<div class="drawer-ch-item guide-item' + (p.past ? ' past' : '') + (p.onAir ? ' current' : '') + (i === guideFocus ? ' focused' : '') + '" data-idx="' + i + '">' +
                 '<div class="drawer-ch-left">' +
                     '<span class="drawer-ch-num guide-time">' + TPGuide.fmtHm(p.start) + '</span>' +
                     (day !== lastDay && i > start ? '<span class="guide-day">' + esc(day) + '</span>' : '') +
@@ -1451,16 +1465,29 @@ var TPPlayer = (function () {
             var p = items[guideFocus];
             if (!p) return true;
             if (p.onAir) { closeDrawer(); return true; }
-            if (p.replay) {
-                // Leave live TV and play the station's official upload of this bulletin
-                var video = p.replay;
-                close();
-                TPGuide.openVideo(video);
+            if (p.catchupUrl) {
+                closeDrawer();
+                playCatchup(liveChannels[liveIdx], p);
             } else if (window.TPToast) {
-                TPToast(p.past ? 'Chương trình này chưa có bản xem lại chính thức' : ('Bắt đầu lúc ' + TPGuide.fmtHm(p.start)));
+                TPToast(p.past ? 'Kênh này không lưu lại chương trình đã phát' : ('Bắt đầu lúc ' + TPGuide.fmtHm(p.start)));
             }
         }
         return true;
+    }
+
+    // Play an aired programme from the channel's archive as a seekable recording.
+    // Not added to "Đang xem tiếp" / taste history.
+    function playCatchup(ch, prog) {
+        var cb = onCloseCallback;
+        var liveList = liveChannels;
+        var movie = {
+            slug: 'catchup-' + (ch.id || ch.name) + '-' + prog.start,
+            name: ch.name + ' · ' + prog.title,
+            noHistory: true
+        };
+        var label = TPGuide.fmtHm(prog.start) + ' ' + new Date(prog.start).getDate() + '/' + (new Date(prog.start).getMonth() + 1);
+        open(movie, [{ name: 'Xem lại', episodes: [{ name: label, slug: 'catchup', url: prog.catchupUrl }] }], 0, 0, 0, cb);
+        liveChannels = liveList;
     }
 
     function closeDrawer() {
@@ -1510,7 +1537,7 @@ var TPPlayer = (function () {
                 } else if (ch.quality === 'HD') {
                     rightHtml = '<span class="drawer-ch-quality">HD</span>';
                 }
-                chHtml += '<div class="' + cCls + '">' +
+                chHtml += '<div class="' + cCls + '" data-idx="' + c + '">' +
                     '<div class="drawer-ch-left">' +
                         '<span class="drawer-ch-num">' + pad2(ch.num || (c + 1)) + '</span>' +
                         favHtml +
@@ -1552,7 +1579,7 @@ var TPPlayer = (function () {
             for (var j = start; j < end; j++) {
                 var isCurEp = (j === epIdx);
                 var eCls = 'drawer-ep-btn' + (isCurEp ? ' current' : '') + (drawerZone === 'episodes' && j === drawerEpFocus ? ' focused' : '');
-                eHtml += '<div class="' + eCls + '">' +
+                eHtml += '<div class="' + eCls + '" data-idx="' + j + '">' +
                     (isCurEp ? '<span class="drawer-ep-rail"></span>' : '') +
                     '<span class="drawer-ep-label">' + esc(eps[j].name) + '</span>' +
                     '</div>';
@@ -1733,7 +1760,69 @@ var TPPlayer = (function () {
         return true;
     }
 
+    // ---------- Mouse (web): click = focus + OK, click on the bar = seek, move = show controls ----------
+    function closestAttr(el, attr, stop) {
+        while (el && el !== stop && el !== document.body) {
+            if (el.getAttribute && el.getAttribute(attr) !== null) return el;
+            el = el.parentNode;
+        }
+        return null;
+    }
+
+    function handleClick(t, e) {
+        if (!active) return;
+        var nextCard = document.getElementById('next-ep-card');
+        if (nextCard && nextCard.contains(t) && nextCardShown) { handleKey(13); return; }
+        if (drawerOpen) {
+            var drawer = document.getElementById('player-drawer');
+            if (!drawer || !drawer.contains(t)) { closeDrawer(); return; }
+            var item = closestAttr(t, 'data-idx', drawer);
+            var srvBox = document.getElementById('drawer-servers');
+            if (item) {
+                var idx = parseInt(item.getAttribute('data-idx'), 10) || 0;
+                if (mode === 'live' && drawerZone === 'guide') { guideFocus = idx; renderDrawer(); handleGuideKey(13); }
+                else if (mode === 'live') { drawerChFocus = idx; handleDrawerKey(13); }
+                else { drawerZone = 'episodes'; drawerEpFocus = idx; handleDrawerKey(13); }
+            } else if (srvBox && srvBox.contains(t)) {
+                var chip = t;
+                while (chip && chip.parentNode !== srvBox) chip = chip.parentNode;
+                var si = chip ? [].indexOf.call(srvBox.children, chip) : -1;
+                if (si >= 0) { drawerZone = 'servers'; drawerServerFocus = si; handleDrawerKey(13); }
+            }
+            return;
+        }
+        var btn = closestAttr(t, 'data-id', document.getElementById('hud-controls'));
+        if (btn && hudVisible) {
+            var id = btn.getAttribute('data-id');
+            for (var i = 0; i < hudButtons.length; i++) {
+                if (hudButtons[i].id === id) { hudFocusIdx = i; break; }
+            }
+            buildHudControls();
+            showHud(true);
+            runHudAction(id);
+            return;
+        }
+        var bar = document.querySelector('#hud-progress-wrap .progress-bar-bg');
+        if (bar && bar.contains(t) && mode === 'vod' && durationMs > 0 && e) {
+            var rect = bar.getBoundingClientRect();
+            var frac = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+            if (scrubbing) exitScrub(false);
+            seekTo(frac * durationMs, true);
+            showHud(true);
+            return;
+        }
+        if (!hudVisible) { showHud(true); return; }
+        if (mode === 'vod') togglePlayPause();
+        else showHud(true);
+    }
+
+    function handleMouseMove() {
+        if (active && !drawerOpen && !scrubbing) showHud(true);
+    }
+
     return {
+        handleClick: handleClick,
+        handleMouseMove: handleMouseMove,
         isActive: function () { return active; },
         getState: function () {
             return {

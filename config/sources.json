@@ -18,7 +18,8 @@
     ],
     "blockedUrlPatterns": [],
     "backups": {
-      "vtv2.vn": "https://dethich.pw/vtv2/index.m3u8"
+      "vtv2.vn": "https://dethich.pw/vtv2/index.m3u8",
+      "vtv6.vn": "http://125hvt.ddns.net:21585/vtv6/playlist.m3u8"
     }
   },
   "football": {
@@ -51,30 +52,7 @@
         "id": "uefa.europa",
         "name": "Europa League"
       }
-    ],
-    "highlightChannels": [
-      {
-        "id": "UCG5qGWdu8nIRZqJ_GgDwQ-w",
-        "name": "Premier League"
-      },
-      {
-        "id": "UCTv-XvfzLX3i4IGWAm4sbmA",
-        "name": "LaLiga"
-      },
-      {
-        "id": "UCBJeMCIeLQos7wacox4hmLQ",
-        "name": "Serie A"
-      },
-      {
-        "id": "UC6UL29enLNe4mqwTfAyeNuw",
-        "name": "Bundesliga"
-      },
-      {
-        "id": "UCyGa1YEx9ST66rYrJTGIKOw",
-        "name": "UEFA"
-      }
-    ],
-    "highlightTitlePattern": "highlight|tóm tắt|resumen|sintesi|all goals|\\b\\d+\\s*-\\s*\\d+\\b"
+    ]
   },
   "tv": {
     "epgUrl": "https://www.open-epg.com/files/vietnam.xml.gz",
@@ -86,26 +64,6 @@
       "VinhLongTV3": "VinhLong3.vn",
       "VinhLongTV4": "VinhLong4.vn",
       "VTV5TayNamBo": "VTV5TayNamB.vn"
-    },
-    "replayChannels": [
-      {
-        "id": "UCabsTV34JwALXKGMqHpvUiA",
-        "name": "VTV24",
-        "station": "VTV",
-        "titlePattern": "thời sự toàn cảnh|thời sự 19h|bản tin"
-      },
-      {
-        "id": "UCZYKmEA2iQOSbyKc6xj5Vfw",
-        "name": "HTV Tin Tức",
-        "station": "HTV",
-        "titlePattern": "thời sự|bản tin|60 giây"
-      },
-      {
-        "id": "UC7_mgS3z22z0WhR7COJ8E2w",
-        "name": "Đài Hà Nội",
-        "station": "HANOI",
-        "titlePattern": "thời sự|bản tin"
-      }
-    ]
+    }
   }
 }
